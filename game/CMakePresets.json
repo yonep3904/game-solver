@@ -1,0 +1,16 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "clangd",
+            "displayName": "Clangd configuration",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/clangd",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
+            }
+        }
+    ]
+}

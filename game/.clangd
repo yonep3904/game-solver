@@ -1,0 +1,8 @@
+CompileFlags:
+  CompilationDatabase: build/clangd
+
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
+  Includes:
+    IgnoreHeader: 'pybind11/(detail/common|cast)\.h$'
