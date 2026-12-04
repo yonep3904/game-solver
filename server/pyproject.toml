@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.165.1",
+    "game-solver",
     "pydantic>=2.14.4",
     "sqlalchemy>=2.1.9",
     "unicorn>=2.1.4",
@@ -43,3 +44,6 @@ ignore = [
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.uv.sources]
+game-solver = { path = "../game", editable = true }

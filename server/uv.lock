@@ -61,11 +61,29 @@ wheels = [
 ]
 
 [[package]]
+name = "game-solver"
+version = "0.1.0"
+source = { editable = "../game" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "cmake", specifier = ">=4.5.1" },
+    { name = "ninja", specifier = ">=1.13.2" },
+    { name = "pybind11", specifier = ">=3.1.0" },
+    { name = "pybind11-stubgen", specifier = ">=3.0.0" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.6" },
+]
+
+[[package]]
 name = "game-solver-server"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "game-solver" },
     { name = "pydantic" },
     { name = "sqlalchemy" },
     { name = "unicorn" },
@@ -80,6 +98,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.165.1" },
+    { name = "game-solver", editable = "../game" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "sqlalchemy", specifier = ">=2.1.9" },
     { name = "unicorn", specifier = ">=2.1.4" },
