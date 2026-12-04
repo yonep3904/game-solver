@@ -1,33 +1,29 @@
-# 創造実験 2026「解かれにくいゲームを設計する」
+# 創造実験 2026
 
-## 最初にやること（st端末で1回だけ）
+## ドキュメント
 
-uv（Python の実行に使う）と agy（AIのコーディングエージェント）を入れます。
+| 資料 | 内容 |
+| --- | --- |
+| [課題要件](docs/requirements.md) | 配布資料と教員への確認事項を踏まえた要件・日程・選考 |
+| [アーキテクチャ概要](docs/architecture.md) | モノレポの構成と各プロジェクトの役割 |
+| [教員配布資料](docs/handouts/) | 課題説明、ルーブリック、企画シートのひな形、配布キット向けの指示 |
+| [配布資料への補足](docs/handouts/supplements.md) | 外部パッケージと実装言語に関する教員への確認事項 |
 
+## プロジェクト構成
+
+- `game/` はゲーム、ソルバー、独自の対戦基盤を含む競技用プロジェクトです。
+- `server/` はゲームの Python API を呼び出す HTTP サーバーです。
+- `web/` はブラウザ GUI の配置先です。
+- [配布キット](kit/README.md) は独自基盤の機能が揃うまで参照用に置きます。
+
+## CI をローカルで実行する
+
+```bash
+bash scripts/ci.sh              # 全パッケージ
+bash scripts/ci.sh game         # game の全チェック
+bash scripts/ci.sh game format  # game の整形チェック
 ```
-curl -LsSf https://astral.sh/uv/install.sh | sh
-curl -fsSL https://antigravity.google/cli/install.sh | bash
-source ~/.local/bin/env
-uv --version
-agy --version
-```
 
-最後の2行で版が表示されれば、入っています。続けて、このフォルダで `agy` を起動し、表示に従ってログインします。
-
-```
-cd souzou
-agy
-```
-
-ここから先の分からないことは、agy に聞いてかまいません。
-
-## ファイル
-
-| ファイル | 中身 |
-|---|---|
-| `docs/課題説明.md` | 課題・日程・提出物・評価。最初に読む |
-| `docs/ルーブリック.md` | 採点の基準 |
-| `docs/企画シート.md` | 初回にチームで書き、12/3にMoodleに提出する企画シート |
-| `kit/README.md` | キット（共通API・チェッカー・対戦スクリプト・見本のソルバー）の使い方。キットを使うかは自由 |
-
-自分たちのゲームは `kit/games/` に、ソルバーは `kit/solvers/` に置きます。
+Python 側は uv、C++23 対応コンパイラ、Pyright 用の Node.js が必要です。
+game の C++ 検査には Make、clang-format、clang-tidy が必要で、CI では clang-format 23.1.5 と clang-tidy 23.1.6 を使います。
+web は Node.js 24 と pnpm 11 を使います。

@@ -1,44 +1,52 @@
-# AGENTS.md
+# Development Guide
 
-AIのコーディングエージェント（Claude Code、Codex など）向けの指示です。このフォルダは大学3年生の授業「創造実験」の課題キットで、学生が1人用のゲームと、それを解くソルバーを作ります。課題の全体は `docs/課題説明.md`、採点基準は `docs/ルーブリック.md` にあります。
+## Project Overview
 
-## 守ること
+This repository contains a single-player game and its solvers for Creative Experiment, a third-year undergraduate course.
+Players rotate wiring tiles to restore power to city facilities and maximize their cumulative score within a fixed number of turns.
+The competition Python API lets teams compare solver strategies on the same boards.
+The browser demo uses the same game engine and adds power-flow animations and controls for desktop and mobile play.
 
-- Python の標準ライブラリだけを使う。外部パッケージを足さない（`uv add` もしない）。学生はst端末で `uv run python` から実行する。Python の版は `.python-version`（3.13）で固定しているので、変えない。
-- キットの共通APIを使うかどうかは自由。ゲームとソルバーのやりとりの形を独自に決めてもよいが、seed を指定すると同じゲームを再現でき、ソルバーを差し替えて対戦させられることは必須。
-- キットを使う場合、`kit/api.py`・`kit/arena.py`・`kit/check.py`・`kit/play.py` と見本のソルバー（`kit/solvers/random_solver.py`・`greedy.py`・`rollout.py`）は変更しない。本戦は配布したままのキットで回すので、ここを変えても成績に使う結果には反映されない。
-- ゲームは `kit/games/`、ソルバーは `kit/solvers/` に新しいファイルとして作る。
-- 学生は設計の理由やソルバーの戦略を自分の言葉で説明する必要がある。コードを書いたら、なぜその設計・戦略にしたのかを学生に説明する。
+## Architecture and Directory Layout
 
-## 企画シートの確認を頼まれたとき
+| Directory | Role |
+| --- | --- |
+| `game/` | Standalone competition package. The public Python API and internal implementation live in `src/game_solver/`, C++ and pybind11 code in `cpp/`, and solver files that participants pass to the CLI in `solvers/` |
+| `server/` | FastAPI server exposing the game's Python API over HTTP/JSON. In development, it uses `../game` as a local dependency |
+| `web/` | React, TypeScript, and Vite browser GUI that uses the HTTP API |
+| `docs/` | Assignment requirements, architecture, course handouts, and submission documents |
+| `kit/` | Reference implementation provided by the instructors. Keep it until the project's competition infrastructure is ready |
 
-`docs/企画シート.md` の確認を頼まれたら、次の点を確かめて、問題を具体的に指摘する。書き直した案は出さず、どこが弱いかと、それを考えるための問いを返す。
+Dependencies flow from `web` to `server` to `game`. Participant solvers and the competition CLI use the game's Python API directly. See the [architecture overview](docs/architecture.md).
 
-- ルールが3行で分かるか。曖昧で、遊び方が決まらないところはないか。
-- 運だけで得点が決まらないか。1手先を読むだけ（直後の得点が最も高い手を選ぶだけ）で解けてしまわないか。具体的な局面を挙げて確かめる。
-- 3本のソルバーの戦略が本当に違うか。探索の深さや係数を変えただけの3本は、違う戦略とはみなされない。
-- st端末で1ゲームが数秒以内に終わり、seed で再現でき、ソルバーを差し替えて対戦させられる作りにできるか。
-- 既存のゲームをそのまま移植していないか。元にしたゲームがあれば、何を変えるのかが書いてあるか。
+## Setup and Commands
 
-## キットの共通APIを使う場合のゲームの約束（`kit/api.py`）
+Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright and the frontend use Node.js 24, and frontend dependencies are managed with pnpm 11. See the [CI workflow](.github/workflows/ci.yaml) for tool versions.
 
-- `GameBase` を継承した `Game` クラスを作り、`reset(seed)`・`legal_actions()`・`step(action)`・`score()`・`done()`・`render()` を実装する。`reset` では最初に `super().reset(seed)` を呼ぶ。
-- 乱数は必ず `self.rng` を使う。`random.random()` などモジュールの乱数は使わない。`clone()` は状態を deepcopy した後に `self.rng` を作り直すので、ソルバーは先読みしても未来の乱数を見られない。この仕組みは `self.rng` だけを使うことが前提になっている。
-- 状態はすべて `self` の属性に持つ（deepcopy で複製できる形にする）。
-- `score()` は0以上の数値。終了後の `legal_actions()` は空リスト。
-- 無作為に打っても1ゲームが数秒以内に終わる。`step` 1回は平均1ms以内が目安。
+Run these commands from the repository root.
 
-## キットの共通APIを使う場合のソルバーの約束
-
-- `act(game)` 関数を1つ持つファイル。`game` は本物のゲームの複製なので、自由に `clone()` や `step()` をして先読みしてよい。戻り値は `game.legal_actions()` のどれか。
-- 1手の制限時間は 0.1 秒。超えた手と不正な手は違反として数え、無作為な手に置き換えられる。シングルスレッドで動かす。
-
-## コマンド
-
-```
-uv run python kit/check.py kit/games/mygame.py                       # 約束を守れているか（NG なら終了コード 1）
-uv run python kit/arena.py kit/games/mygame.py kit/solvers/a.py kit/solvers/b.py -n 5   # 対戦させて平均得点などを出す
-uv run python kit/play.py kit/games/mygame.py --seed 0                # 人間がターミナルで遊ぶ
+```bash
+bash scripts/ci.sh                   # Set up and check all packages
+bash scripts/ci.sh game              # Set up and check game
+bash scripts/ci.sh server typecheck  # Type-check server after setup
+bash scripts/ci.sh web format        # Check formatting in web after setup
+pnpm -C web dev                      # Start the frontend after installing dependencies
 ```
 
-ゲームを変えたら、`check.py` が OK になることを確かめる。ソルバーの改良は、同じ seed の `arena.py` の結果で比べる。
+For setup alone, run `bash scripts/ci.sh <package> setup`. The `game` setup generates the C++ compilation database. Run `bash scripts/ci.sh game build` to build the native extension. Each package's `scripts/ci.sh` lists its available checks.
+
+## Development Conventions
+
+- **Dependencies and responsibilities.** Keep `game/` independently distributable and runnable. Define game rules, state transitions, and scoring in `game/`. Use `server/` for the HTTP interface and `web/` for interaction and presentation. Keep competition results independent of animation and network timing.
+- **Public API.** Keep the public interface between the game and solvers in Python. Update the relevant specifications when game rules or public APIs change. After changing signatures exposed through pybind11, regenerate the type stubs with `bash game/scripts/generate-stub.sh`.
+- **Code.** Follow the naming and style conventions of the code you edit. Declare types at public API and package boundaries. Keep changes focused on the task. Use comments to explain decisions or assumptions that are hard to infer from the code.
+- **Package configuration.** Manage dependencies and build settings in the package that uses them. Update the corresponding lockfile when dependencies change. Define CI checks in the package's CI script.
+- **Verification.** After changing code or configuration, run `bash scripts/ci.sh <package>` for the affected package. Check downstream packages when public APIs or dependencies change. For game and competition changes, verify reproducibility with the same seed and move sequence, solver interchangeability, and scoring as applicable. Report any checks you skipped and why.
+- **Course requirements.** Make sure the team can explain its game design choices and each solver's strategy in its own words.
+
+## References
+
+- [Assignment requirements](docs/requirements.md) and [course handout supplements](docs/handouts/supplements.md) record the assignment constraints and instructor clarifications.
+- The [architecture overview](docs/architecture.md) and [implementation design notes](docs/design/implementation-notes.md) describe the project structure and implementation options. Revisit technical details as prototypes and measurements inform the design.
+- The [draft game design](game/docs/game_design_draft.md) describes the rules and example solver strategies.
+- See the [game](game/README.md), [server](server/README.md), and [web](web/README.md) READMEs for package-specific guidance.

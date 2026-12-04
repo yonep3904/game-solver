@@ -1,0 +1,21 @@
+Checks: >
+  -*,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*,
+  clang-analyzer-deadcode.DeadStores,
+  clang-analyzer-security.ArrayBound,
+  bugprone-assert-side-effect,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-misplaced-widening-cast,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memory-comparison,
+  bugprone-suspicious-semicolon,
+  bugprone-use-after-move,
+  misc-include-cleaner
+CheckOptions:
+  misc-include-cleaner.UnusedIncludes: false
+  # pybind11.h exposes the module macro and argument annotations.
+  misc-include-cleaner.IgnoreHeaders: 'pybind11/(detail/common|cast)\.h$'
+WarningsAsErrors: ''
+HeaderFilterRegex: '(^|/)cpp/'
