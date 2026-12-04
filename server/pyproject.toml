@@ -13,10 +13,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = [
-    "pytest>=9.2.0",
-    "ruff>=0.17.6",
-]
+dev = ["pyright>=1.1.414", "pytest>=9.2.0", "ruff>=0.17.6"]
 
 [tool.ruff]
 line-length = 88
@@ -44,6 +41,14 @@ ignore = [
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.pyright]
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "basic"
+# The editable build backend exposes game_solver through an import hook.
+extraPaths = ["../game/src"]
 
 [tool.uv.sources]
 game-solver = { path = "../game", editable = true }

@@ -12,6 +12,7 @@ dev = [
     "ninja>=1.13.2",
     "pybind11>=3.1.0",
     "pybind11-stubgen>=3.0.0",
+    "pyright>=1.1.414",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -52,3 +53,10 @@ ignore = [
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.pyright]
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "basic"
+ignore = ["src/game_solver/_core.pyi"]
