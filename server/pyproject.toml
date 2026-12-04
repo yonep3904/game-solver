@@ -4,7 +4,12 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "fastapi>=0.165.1",
+    "pydantic>=2.14.4",
+    "sqlalchemy>=2.1.9",
+    "unicorn>=2.1.4",
+]
 
 [dependency-groups]
 dev = [
