@@ -7,7 +7,7 @@ BUILD_DIR="${ROOT_DIR}/build/clangd"
 cd "${ROOT_DIR}"
 
 # Install development dependencies without building the project.
-uv sync --dev --no-install-project
+uv sync --locked --dev --no-install-project
 
 PYTHON_EXECUTABLE="$(
     uv run --no-sync python -c 'import sys; print(sys.executable)'
