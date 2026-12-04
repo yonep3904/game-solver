@@ -9,7 +9,7 @@ dependencies = [
     "game-solver",
     "pydantic>=2.14.4",
     "sqlalchemy>=2.1.9",
-    "unicorn>=2.1.4",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [dependency-groups]
