@@ -15,3 +15,15 @@
 - `server/` はゲームの Python API を呼び出す HTTP サーバーです。
 - `web/` はブラウザ GUI の配置先です。
 - [配布キット](kit/README.md) は独自基盤の機能が揃うまで参照用に置きます。
+
+## CI をローカルで実行する
+
+```bash
+bash scripts/ci.sh              # 全パッケージ
+bash scripts/ci.sh game         # game の全チェック
+bash scripts/ci.sh game format  # game の整形チェック
+```
+
+Python 側は uv、C++23 対応コンパイラ、Pyright 用の Node.js が必要です。
+game の C++ 検査には Make、clang-format、clang-tidy が必要で、CI では clang-format 23.1.5 と clang-tidy 23.1.6 を使います。
+web は Node.js 24 と pnpm 11 を使います。

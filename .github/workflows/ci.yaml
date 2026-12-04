@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install LLVM tools
+        run: |
+          uv tool install clang-format==23.1.5
+          uv tool install clang-tidy==23.1.6
+          uv tool dir --bin >> "$GITHUB_PATH"
+      - name: Set up dependencies
+        run: bash game/scripts/ci.sh setup
+      - name: Build native extension
+        run: bash game/scripts/ci.sh build
+      - name: Check formatting
+        run: bash game/scripts/ci.sh format
+      - name: Lint
+        run: bash game/scripts/ci.sh lint
+      - name: Type-check Python
+        run: bash game/scripts/ci.sh typecheck
+      - name: Run tests
+        run: bash game/scripts/ci.sh test
+
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Set up dependencies
+        run: bash server/scripts/ci.sh setup
+      - name: Check imports
+        run: bash server/scripts/ci.sh smoke
+      - name: Check formatting
+        run: bash server/scripts/ci.sh format
+      - name: Lint
+        run: bash server/scripts/ci.sh lint
+      - name: Type-check Python
+        run: bash server/scripts/ci.sh typecheck
+      - name: Run tests
+        run: bash server/scripts/ci.sh test
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - name: Set up dependencies
+        run: bash web/scripts/ci.sh setup
+      - name: Check formatting
+        run: bash web/scripts/ci.sh format
+      - name: Lint and check import order
+        run: bash web/scripts/ci.sh lint
+      - name: Type-check TypeScript
+        run: bash web/scripts/ci.sh typecheck
+      - name: Build
+        run: bash web/scripts/ci.sh build
