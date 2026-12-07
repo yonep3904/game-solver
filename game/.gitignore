@@ -213,3 +213,6 @@ pyrightconfig.json
 *.app
 
 # End of https://www.toptal.com/developers/gitignore/api/C++
+
+# 配布版には、settings.json を含めておく
+!.vscode/
