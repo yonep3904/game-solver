@@ -2,6 +2,9 @@
 
 ## ドキュメント
 
+`docs/` はチーム内向けの資料です。
+参加者向けの説明は [game/README.md](game/README.md) と [game/docs/](game/docs/) に書きます。
+
 | 資料 | 内容 |
 | --- | --- |
 | [課題要件](docs/requirements.md) | 配布資料と教員への確認事項を踏まえた要件・日程・選考 |

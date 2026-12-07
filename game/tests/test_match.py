@@ -1,0 +1,157 @@
+"""対戦の採点と計測範囲を検査する。"""
+
+from __future__ import annotations
+
+import csv
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from game_solver.core import play_match
+from game_solver.core.match import ArenaResult
+from game_solver.game import Action, Game, Problem, Rotate, Solver, Wait
+
+
+class FixedGame(Game):
+    """公式エンジンの完成前でも対戦処理を検査できるゲーム。"""
+
+    def create_problem(self, seed: int) -> Problem:
+        """対戦処理に渡す問題を作る。"""
+        return Problem()
+
+    def score(self, problem: Problem, actions: Sequence[Action]) -> int:
+        """定めた操作列だけを受け入れる。"""
+        if tuple(actions) != (Rotate(1, 2, 3), Wait()):
+            raise ValueError("Invalid actions")
+        return 7
+
+
+class FixedSolver(Solver):
+    """常に同じ操作列を返すソルバー。"""
+
+    def solve(self, problem: Problem) -> list[Action]:
+        """採点可能な操作列を返す。"""
+        return [Rotate(1, 2, 3), Wait()]
+
+
+@pytest.mark.parametrize(("elapsed", "status"), [(3.0, "ok"), (3.1, "timeout")])
+def test_play_match_uses_elapsed_time(
+    monkeypatch: pytest.MonkeyPatch, elapsed: float, status: str
+) -> None:
+    """インスタンスによる対戦は解答時間と同じ境界で判定する。"""
+
+    ticks = iter((0.0, elapsed))
+    monkeypatch.setattr("game_solver.core.match.perf_counter", lambda: next(ticks))
+
+    result = play_match(FixedGame(), FixedSolver(), seed=42, time_limit=3.0)
+
+    assert result.status == status
+    assert result.elapsed_sec == elapsed
+    assert result.score == (7 if status == "ok" else None)
+
+
+@pytest.mark.parametrize(
+    ("load", "init", "solve", "time_limit", "status", "reported"),
+    [
+        (
+            "sleep(0.4)",
+            "sleep(0.4)",
+            "return [Rotate(1, 2, 3), Wait()]",
+            0.5,
+            "ok",
+            True,
+        ),
+        ("pass", "pass", "sleep(0.5)", 0.3, "timeout", True),
+        ("pass", "pass", "sleep(30)", 0.2, "timeout", False),
+        (
+            "raise RuntimeError('load failed')",
+            "pass",
+            "pass",
+            0.5,
+            "setup_error",
+            False,
+        ),
+        ("sleep(30)", "pass", "pass", 0.5, "setup_timeout", False),
+        ("pass", "pass", "return [object()]", 0.5, "invalid_actions", True),
+        ("pass", "pass", "return [Rotate(True, 2, 3)]", 0.5, "invalid_actions", True),
+        ("pass", "pass", "return [Wait()]", 0.5, "invalid_actions", True),
+        (
+            "pass",
+            "pass",
+            "raise RuntimeError('solve failed')",
+            0.5,
+            "solver_error",
+            True,
+        ),
+    ],
+)
+def test_file_match_timing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    load: str,
+    init: str,
+    solve: str,
+    time_limit: float,
+    status: str,
+    reported: bool,
+) -> None:
+    """準備と解答を別々に制限し、実測の超過と強制停止を区別する。"""
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from arena import play_solver_file
+
+    if status == "setup_timeout":
+        monkeypatch.setattr("arena.SOLVER_SETUP_LIMIT_SEC", 1.0)
+
+    path = tmp_path / "submission.py"
+    path.write_text(
+        "from time import sleep\n"
+        "from game_solver.game import Rotate, Solver, Wait\n"
+        f"{load}\n"
+        "class SubmittedSolver(Solver):\n"
+        "    def __init__(self, seed=42):\n"
+        f"        {init}\n"
+        "    def solve(self, problem):\n"
+        f"        {solve}\n",
+        encoding="utf-8",
+    )
+
+    result = play_solver_file(FixedGame(), path, seed=42, time_limit=time_limit)
+
+    assert result.status == status
+    assert result.score == (7 if status == "ok" else None)
+    assert (result.elapsed_sec is not None) == reported
+    if status == "timeout" and result.elapsed_sec is not None:
+        assert result.elapsed_sec > time_limit
+
+
+def test_aggregate_results_and_write_csv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """得点0と実測値の欠損を区別して集計・出力する。"""
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from arena import summarize_results, write_results_csv
+
+    solver = Path("solver.py")
+    results = [
+        (solver, ArenaResult(0, "ok", elapsed_sec=1.0, score=0)),
+        (solver, ArenaResult(1, "timeout", elapsed_sec=3.5)),
+        (solver, ArenaResult(2, "timeout")),
+    ]
+
+    (summary,) = summarize_results(results)
+    assert (summary.successful_games, summary.total_games) == (1, 3)
+    assert summary.mean_score == 0
+    assert summary.mean_elapsed_sec == 2.25
+
+    output = tmp_path / "results.csv"
+    write_results_csv(output, results)
+    with output.open(newline="", encoding="utf-8") as source:
+        first, second, third = csv.DictReader(source)
+
+    assert first["score"] == "0"
+    assert second["elapsed_sec"] == "3.5"
+    assert third["elapsed_sec"] == ""
+    assert third["score"] == ""
