@@ -28,5 +28,4 @@
 `game/` と `server/` はそれぞれ独立した uv プロジェクトとし、開発時に `server/` から `game/` をローカル依存として参照する。
 ブラウザ GUI は静的ファイルとしてビルドできる構成を目指す。
 
-公開 API、競技規定、ビルド設定、Web の実装・配信方式の候補は [実装設計ノート](design/implementation-notes.md) にまとめる。
 課題自体の制約は [課題要件](requirements.md) を参照。
