@@ -47,23 +47,18 @@ def run(args: Namespace) -> int:
     """対戦を実行し、成功したゲームの統計と失敗件数を出力する。"""
 
     seeds = range(args.seed_start, args.seed_start + args.n)
-    try:
-        rows = list(
-            run_arena(
-                Game(),
-                args.solvers,
-                seeds,
-                args.time_limit,
-                solver_type=Solver,
-                codec=WiringActionCodec(),
-                setup_limit=SOLVER_SETUP_LIMIT_SEC,
-                watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
-            )
+    rows = list(
+        run_arena(
+            Game(),
+            args.solvers,
+            seeds,
+            args.time_limit,
+            solver_type=Solver,
+            codec=WiringActionCodec(),
+            setup_limit=SOLVER_SETUP_LIMIT_SEC,
+            watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
         )
-    except NotImplementedError:
-        # TODO: エンジン実装が終わったら消す
-        print("公式エンジンの問題生成または採点が未実装です。")
-        return 1
+    )
 
     for path, row in rows:
         if row.status != "ok":

@@ -21,37 +21,31 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
 def run(args: Namespace) -> int:
     """各ターンの合法手を表示し、選ばれた操作を適用する。"""
 
-    try:
-        problem = Game().create_problem(args.seed)
-        session = CuiGameSession(problem)
-        color = sys.stdout.isatty()
+    problem = Game().create_problem(args.seed)
+    session = CuiGameSession(problem)
+    color = sys.stdout.isatty()
 
-        while not session.is_terminal():
-            print(session.visualize(color=color))
-            legal = session.legal_actions()
-            for index, action in enumerate(legal):
-                print(f"[{index}] {action}")
-
-            try:
-                index = int(input("番号> "))
-            except EOFError:
-                return 0
-            except ValueError:
-                print("表示された操作の番号を入力してください。")
-                continue
-
-            if 0 <= index < len(legal):
-                session.step(legal[index])
-            else:
-                print("表示された操作の番号を入力してください。")
-
+    while not session.is_terminal():
         print(session.visualize(color=color))
-        print(f"終了。得点 {session.score()}")
+        legal = session.legal_actions()
+        for index, action in enumerate(legal):
+            print(f"[{index}] {action}")
 
-    except NotImplementedError:
-        # TODO: エンジン実装が終わったら消す
-        print("公式エンジンの問題生成または状態遷移が未実装です。")
-        return 1
+        try:
+            index = int(input("番号> "))
+        except EOFError:
+            return 0
+        except ValueError:
+            print("表示された操作の番号を入力してください。")
+            continue
+
+        if 0 <= index < len(legal):
+            session.step(legal[index])
+        else:
+            print("表示された操作の番号を入力してください。")
+
+    print(session.visualize(color=color))
+    print(f"終了。得点 {session.score()}")
 
     return 0
 
