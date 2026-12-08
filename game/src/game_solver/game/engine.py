@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from random import Random
 from typing import Final
 
 from .action import Action, Rotate, Wait
 from .problem import (
     BatteryFacility,
-    Cell,
     EmergencyFacility,
     Facility,
     PowerPlant,
@@ -41,28 +39,6 @@ class GameEngine:
     独自エンジンの遷移と得点を検証する際にも参照できる。
     状態を取るメソッドには、同じ問題の初期化・状態遷移で得た状態を渡す。
     """
-
-    @staticmethod
-    def create_problem(seed: int) -> Problem:
-        """暫定の7*7盤面で、配線の向きと施設の基本点を seed から決める。"""
-
-        # TODO: 生成アルゴリズムを実装して暫定実装と置き換える
-        rng = Random(seed)
-        board: list[list[Cell]] = [[None] * 7 for _ in range(7)]
-        board[3][0] = PowerPlant()
-
-        for x in range(1, 6):
-            board[3][x] = Wire(rng.choice(wire_orientations(UP | RIGHT | LEFT)))
-            for y in (2, 4):
-                points = rng.randint(2, 5)
-                if x == 1:
-                    board[y][x] = BatteryFacility(points)
-                elif x == 3:
-                    board[y][x] = EmergencyFacility(points, deadline=6, bonus=6)
-                else:
-                    board[y][x] = Facility(points)
-
-        return Problem(tuple(tuple(row) for row in board), turn_limit=12)
 
     def __init__(self, problem: Problem) -> None:
         """状態間で共有する固定の問題情報を受け取る。"""

@@ -7,7 +7,9 @@ from collections.abc import Sequence
 from game_solver.core import GameBase
 
 from .action import Action
+from .constants import BOARD_HEIGHT, BOARD_WIDTH, TURN_LIMIT
 from .engine import GameEngine
+from .generation import generate_competition_problem
 from .problem import Problem
 
 
@@ -16,7 +18,7 @@ class Game(GameBase[Problem, Action]):
 
     def create_problem(self, seed: int) -> Problem:
         """指定された seed で競技用の問題を生成する。"""
-        return GameEngine.create_problem(seed)
+        return generate_competition_problem(seed, BOARD_WIDTH, BOARD_HEIGHT, TURN_LIMIT)
 
     def score(self, problem: Problem, actions: Sequence[Action]) -> int:
         """合法な操作列を終了まで再生し、公式の最終得点を返す。
