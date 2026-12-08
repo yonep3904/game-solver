@@ -16,7 +16,7 @@ type Status = Literal[
 
 
 @dataclass(frozen=True, slots=True)
-class ArenaResult:
+class MatchResult:
     """1試合の結果。解答時間を取得できなかった場合は None を返す。"""
 
     seed: int
@@ -58,7 +58,7 @@ def score_submission[ProblemT, ActionT](
     seed: int,
     submission: Submission[ActionT],
     time_limit: float,
-) -> ArenaResult:
+) -> MatchResult:
     """実測時間を判定し、時間内に返った操作列を公式ルールで採点する。"""
 
     if not isfinite(time_limit) or time_limit <= 0:
@@ -66,16 +66,16 @@ def score_submission[ProblemT, ActionT](
 
     elapsed = submission.elapsed_sec
     if elapsed > time_limit:
-        return ArenaResult(seed, "timeout", elapsed)
+        return MatchResult(seed, "timeout", elapsed)
     if submission.actions is None:
-        return ArenaResult(seed, "solver_error", elapsed, error=submission.error)
+        return MatchResult(seed, "solver_error", elapsed, error=submission.error)
 
     try:
         score = game.score(problem, submission.actions)
     except ValueError as exc:
-        return ArenaResult(seed, "invalid_actions", elapsed, error=str(exc))
+        return MatchResult(seed, "invalid_actions", elapsed, error=str(exc))
 
-    return ArenaResult(seed, "ok", elapsed, score=score)
+    return MatchResult(seed, "ok", elapsed, score=score)
 
 
 def play_match[ProblemT, ActionT](
@@ -83,7 +83,7 @@ def play_match[ProblemT, ActionT](
     solver: SolverBase[ProblemT, ActionT],
     seed: int,
     time_limit: float,
-) -> ArenaResult:
+) -> MatchResult:
     """ソルバーのインスタンスで1試合を行い、解答が返った後に時間を判定する。"""
 
     if not isfinite(time_limit) or time_limit <= 0:

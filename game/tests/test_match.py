@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from game_solver.core import play_match
-from game_solver.core.match import ArenaResult
+from game_solver.core import ArenaResult, GameBase, SolverBase, run_arena, run_match
+from game_solver.core.match import MatchResult, play_match
 from game_solver.game import (
     Action,
     Facility,
@@ -20,6 +20,7 @@ from game_solver.game import (
     Solver,
     Wait,
 )
+from game_solver.game.codec import WiringActionCodec
 
 
 class FixedGame(Game):
@@ -100,7 +101,6 @@ def test_play_match_uses_elapsed_time(
 )
 def test_file_match_timing(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     load: str,
     init: str,
     solve: str,
@@ -109,12 +109,6 @@ def test_file_match_timing(
     reported: bool,
 ) -> None:
     """準備と解答を別々に制限し、実測の超過と強制停止を区別する。"""
-
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
-    from arena import play_solver_file
-
-    if status == "setup_timeout":
-        monkeypatch.setattr("arena.SOLVER_SETUP_LIMIT_SEC", 1.0)
 
     path = tmp_path / "submission.py"
     path.write_text(
@@ -129,7 +123,16 @@ def test_file_match_timing(
         encoding="utf-8",
     )
 
-    result = play_solver_file(FixedGame(), path, seed=42, time_limit=time_limit)
+    result = run_match(
+        FixedGame(),
+        path,
+        seed=42,
+        time_limit=time_limit,
+        solver_type=Solver,
+        codec=WiringActionCodec(),
+        setup_limit=1.0 if status == "setup_timeout" else 5.0,
+        watchdog_grace=0.5,
+    )
 
     assert result.status == status
     assert result.score == (7 if status == "ok" else None)
@@ -138,28 +141,25 @@ def test_file_match_timing(
         assert result.elapsed_sec > time_limit
 
 
-def test_aggregate_results_and_write_csv(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_aggregate_results_and_write_csv(tmp_path: Path) -> None:
     """得点0と実測値の欠損を区別して集計・出力する。"""
 
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
-    from arena import summarize_results, write_results_csv
-
     solver = Path("solver.py")
-    results = [
-        (solver, ArenaResult(0, "ok", elapsed_sec=1.0, score=0)),
-        (solver, ArenaResult(1, "timeout", elapsed_sec=3.5)),
-        (solver, ArenaResult(2, "timeout")),
-    ]
+    results = ArenaResult(
+        (
+            (solver, MatchResult(0, "ok", elapsed_sec=1.0, score=0)),
+            (solver, MatchResult(1, "timeout", elapsed_sec=3.5)),
+            (solver, MatchResult(2, "timeout")),
+        )
+    )
 
-    (summary,) = summarize_results(results)
+    (summary,) = results.summarize_results()
     assert (summary.successful_games, summary.total_games) == (1, 3)
     assert summary.mean_score == 0
     assert summary.mean_elapsed_sec == 2.25
 
     output = tmp_path / "results.csv"
-    write_results_csv(output, results)
+    results.write_results_csv(output)
     with output.open(newline="", encoding="utf-8") as source:
         first, second, third = csv.DictReader(source)
 
@@ -167,3 +167,62 @@ def test_aggregate_results_and_write_csv(
     assert second["elapsed_sec"] == "3.5"
     assert third["elapsed_sec"] == ""
     assert third["score"] == ""
+
+
+class TextGame(GameBase[int, str]):
+    """文字列の操作を採点するテスト用ゲーム。"""
+
+    def create_problem(self, seed: int) -> int:
+        """seed を問題として返す。"""
+        return seed
+
+    def score(self, problem: int, actions: Sequence[str]) -> int:
+        """問題を文字列にした操作を採点する。"""
+        if tuple(actions) != (str(problem),):
+            raise ValueError("Invalid actions")
+        return problem
+
+
+class TextCodec:
+    """文字列の操作を JSON 文字列として往復させる。"""
+
+    def encode(self, action: str) -> str:
+        """転送用の接頭辞を付ける。"""
+        return f"text:{action}"
+
+    def decode(self, value: object) -> str:
+        """転送用の接頭辞を外す。"""
+        if not isinstance(value, str) or not value.startswith("text:"):
+            raise ValueError("Invalid text action")
+        return value.removeprefix("text:")
+
+
+def test_file_match_with_text_codec(tmp_path: Path) -> None:
+    """配線ゲームと異なる問題・操作・ソルバー型でも対戦できる。"""
+
+    path = tmp_path / "submission.py"
+    path.write_text(
+        "from game_solver.core import SolverBase\n"
+        "class TextSolver(SolverBase[int, str]):\n"
+        "    def solve(self, problem):\n"
+        "        return [str(problem)]\n",
+        encoding="utf-8",
+    )
+
+    result = run_arena(
+        TextGame(),
+        [path],
+        [42, 43],
+        time_limit=1.0,
+        solver_type=SolverBase,
+        codec=TextCodec(),
+        setup_limit=5.0,
+        watchdog_grace=0.5,
+    )
+
+    assert [
+        (solver, match.seed, match.status, match.score) for solver, match in result.rows
+    ] == [
+        (path.resolve(), 42, "ok", 42),
+        (path.resolve(), 43, "ok", 43),
+    ]
