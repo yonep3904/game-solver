@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import sys
 from argparse import ArgumentParser, Namespace
 
-from game_solver.game import Game, GameSession
+from game_solver.game import Game
+from game_solver.game.cui_session import CuiGameSession
 
 
 def parse_args(argv: list[str] | None = None) -> Namespace:
@@ -21,10 +23,11 @@ def run(args: Namespace) -> int:
 
     try:
         problem = Game().create_problem(args.seed)
-        session = GameSession(problem)
+        session = CuiGameSession(problem)
+        color = sys.stdout.isatty()
 
         while not session.is_terminal():
-            print(session)
+            print(session.visualize(color=color))
             legal = session.legal_actions()
             for index, action in enumerate(legal):
                 print(f"[{index}] {action}")
@@ -42,7 +45,7 @@ def run(args: Namespace) -> int:
             else:
                 print("表示された操作の番号を入力してください。")
 
-        print(session)
+        print(session.visualize(color=color))
         print(f"終了。得点 {session.score()}")
 
     except NotImplementedError:
