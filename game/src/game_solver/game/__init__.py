@@ -7,8 +7,13 @@ from .problem import Problem
 from .session import GameSession
 from .solver import Solver
 from .state import State
+from .wire import DOWN, LEFT, RIGHT, UP
 
 __all__ = [
+    "DOWN",
+    "LEFT",
+    "RIGHT",
+    "UP",
     "Action",
     "Game",
     "GameEngine",
