@@ -10,14 +10,7 @@ import pytest
 
 from game_solver.game import Action, Game, GameEngine, GameSession, Problem, State
 
-pytestmark = [
-    pytest.mark.parametrize("seed", range(5)),
-    pytest.mark.xfail(
-        raises=NotImplementedError,
-        strict=True,
-        reason="公式エンジンの問題生成と状態遷移が未実装",
-    ),
-]
+pytestmark = pytest.mark.parametrize("seed", range(5))
 
 MAX_STEPS = 100_000
 MAX_PLAY_SEC = 5.0

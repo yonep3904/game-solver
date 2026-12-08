@@ -10,7 +10,16 @@ import pytest
 
 from game_solver.core import play_match
 from game_solver.core.match import ArenaResult
-from game_solver.game import Action, Game, Problem, Rotate, Solver, Wait
+from game_solver.game import (
+    Action,
+    Facility,
+    Game,
+    PowerPlant,
+    Problem,
+    Rotate,
+    Solver,
+    Wait,
+)
 
 
 class FixedGame(Game):
@@ -18,12 +27,15 @@ class FixedGame(Game):
 
     def create_problem(self, seed: int) -> Problem:
         """対戦処理に渡す問題を作る。"""
-        return Problem()
+
+        return Problem(((PowerPlant(), Facility(1)),), turn_limit=2)
 
     def score(self, problem: Problem, actions: Sequence[Action]) -> int:
         """定めた操作列だけを受け入れる。"""
+
         if tuple(actions) != (Rotate(1, 2, 3), Wait()):
             raise ValueError("Invalid actions")
+
         return 7
 
 

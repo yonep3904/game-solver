@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .wire import WireMask
+
 
 @dataclass(frozen=True, slots=True)
 class Rotate:
-    """座標 (x, y) のタイルの向きを orientation に設定する。"""
+    """座標 (x, y) のタイルの接続マスクを orientation に設定する。"""
 
     x: int
     y: int
-    orientation: int
+    orientation: WireMask
 
 
 @dataclass(frozen=True, slots=True)
