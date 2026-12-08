@@ -162,6 +162,13 @@ class Problem:
         object.__setattr__(self, "battery_positions", tuple(batteries))
         object.__setattr__(self, "emergency_positions", tuple(emergencies))
 
+    def visualize(self) -> str:
+        """初期盤面と施設の設定をテキストで返す。"""
+
+        from ._board_text import render_problem
+
+        return render_problem(self)
+
 
 def _validate_int(
     value: int,
