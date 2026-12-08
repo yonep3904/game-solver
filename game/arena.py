@@ -6,7 +6,7 @@ from argparse import ArgumentParser, Namespace
 from math import isfinite
 from pathlib import Path
 
-from game_solver.core.arena import run_arena, summarize_results, write_results_csv
+from game_solver.core import run_arena
 from game_solver.game import Game, Solver
 from game_solver.game.codec import WiringActionCodec
 from game_solver.game.constants import (
@@ -47,30 +47,28 @@ def run(args: Namespace) -> int:
     """対戦を実行し、成功したゲームの統計と失敗件数を出力する。"""
 
     seeds = range(args.seed_start, args.seed_start + args.n)
-    rows = list(
-        run_arena(
-            Game(),
-            args.solvers,
-            seeds,
-            args.time_limit,
-            solver_type=Solver,
-            codec=WiringActionCodec(),
-            setup_limit=SOLVER_SETUP_LIMIT_SEC,
-            watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
-        )
+    result = run_arena(
+        Game(),
+        args.solvers,
+        seeds,
+        args.time_limit,
+        solver_type=Solver,
+        codec=WiringActionCodec(),
+        setup_limit=SOLVER_SETUP_LIMIT_SEC,
+        watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
     )
 
-    for path, row in rows:
+    for path, row in result.rows:
         if row.status != "ok":
             print(f"{path} seed={row.seed}: {row.status} {row.error}".rstrip())
 
-    for summary in summarize_results(rows):
+    for summary in result.summarize_results():
         print(summary)
 
     if args.csv is not None:
-        write_results_csv(args.csv, rows)
+        result.write_results_csv(args.csv)
 
-    return int(any(row.status != "ok" for _, row in rows))
+    return int(any(row.status != "ok" for _, row in result.rows))
 
 
 if __name__ == "__main__":

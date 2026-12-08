@@ -21,7 +21,7 @@ from time import perf_counter
 from .codec import ActionCodec
 from .game import GameBase
 from .match import (
-    ArenaResult,
+    MatchResult,
     Submission,
     score_submission,
     solve_submission,
@@ -129,7 +129,7 @@ def _receive(receiver: Connection, worker: BaseProcess, timeout: float) -> bytes
     return message
 
 
-def play_solver_file[ProblemT, ActionT](
+def run_match[ProblemT, ActionT](
     game: GameBase[ProblemT, ActionT],
     path: Path,
     seed: int,
@@ -139,7 +139,7 @@ def play_solver_file[ProblemT, ActionT](
     codec: ActionCodec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
-) -> ArenaResult:
+) -> MatchResult:
     """提出を別プロセスで実行し、親プロセスで公式採点する。
 
     codec と問題は spawn で子プロセスに渡せるよう、pickle 可能であること。
@@ -172,16 +172,16 @@ def play_solver_file[ProblemT, ActionT](
                 )
                 setup_error = json.loads(_receive(receiver, worker, setup_remaining))
             except TimeoutError:
-                return ArenaResult(
+                return MatchResult(
                     seed, "setup_timeout", error="Solver setup timed out"
                 )
             except (EOFError, OSError):
-                return ArenaResult(
+                return MatchResult(
                     seed, "setup_error", error="Solver exited during setup"
                 )
 
             if setup_error is not None:
-                return ArenaResult(seed, "setup_error", error=setup_error)
+                return MatchResult(seed, "setup_error", error=setup_error)
 
             # 解答提出の受信
             try:
@@ -189,9 +189,9 @@ def play_solver_file[ProblemT, ActionT](
                     _receive(receiver, worker, time_limit + watchdog_grace)
                 )
             except TimeoutError:
-                return ArenaResult(seed, "timeout", error="Solver watchdog expired")
+                return MatchResult(seed, "timeout", error="Solver watchdog expired")
             except (EOFError, OSError):
-                return ArenaResult(
+                return MatchResult(
                     seed, "solver_error", error="Solver exited without a result"
                 )
         finally:
@@ -203,12 +203,12 @@ def play_solver_file[ProblemT, ActionT](
     decoded = None
     if elapsed <= time_limit:
         if encoding_error is not None:
-            return ArenaResult(seed, "invalid_actions", elapsed, error=encoding_error)
+            return MatchResult(seed, "invalid_actions", elapsed, error=encoding_error)
         if actions is not None:
             try:
                 decoded = tuple(codec.decode(action) for action in actions)
             except ValueError as exc:
-                return ArenaResult(seed, "invalid_actions", elapsed, error=str(exc))
+                return MatchResult(seed, "invalid_actions", elapsed, error=str(exc))
 
     return score_submission(
         game, problem, seed, Submission(decoded, elapsed, error), time_limit
@@ -225,26 +225,27 @@ def run_arena[ProblemT, ActionT](
     codec: ActionCodec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
-) -> Iterable[tuple[Path, ArenaResult]]:
+) -> ArenaResult:
     """各提出ファイルを同じ seed 群で採点する。"""
 
     shared_seeds = tuple(seeds)
+    rows: list[tuple[Path, MatchResult]] = []
     for path in paths:
         resolved = path.resolve()
         for seed in shared_seeds:
-            yield (
+            result = run_match(
+                game,
                 resolved,
-                play_solver_file(
-                    game,
-                    resolved,
-                    seed,
-                    time_limit,
-                    solver_type=solver_type,
-                    codec=codec,
-                    setup_limit=setup_limit,
-                    watchdog_grace=watchdog_grace,
-                ),
+                seed,
+                time_limit,
+                solver_type=solver_type,
+                codec=codec,
+                setup_limit=setup_limit,
+                watchdog_grace=watchdog_grace,
             )
+            rows.append((resolved, result))
+
+    return ArenaResult(tuple(rows))
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,41 +276,46 @@ class SolverSummary:
         return summary
 
 
-def summarize_results(
-    rows: Iterable[tuple[Path, ArenaResult]],
-) -> list[SolverSummary]:
-    """ファイルごとに、取得できた時間と成功時の得点を集計する。"""
+@dataclass(frozen=True, slots=True)
+class ArenaResult:
+    """提出ファイルと seed ごとの試合結果を実行順に保持する。"""
 
-    by_solver: dict[Path, list[ArenaResult]] = {}
-    for path, result in rows:
-        by_solver.setdefault(path, []).append(result)
+    rows: tuple[tuple[Path, MatchResult], ...]
 
-    summaries: list[SolverSummary] = []
-    for path, results in by_solver.items():
-        scores = [row.score for row in results if row.score is not None]
-        times = [row.elapsed_sec for row in results if row.elapsed_sec is not None]
-        summaries.append(
-            SolverSummary(
-                path=path,
-                successful_games=len(scores),
-                total_games=len(results),
-                mean_elapsed_sec=mean(times) if times else None,
-                mean_score=mean(scores) if scores else None,
-                median_score=median(scores) if scores else None,
-                min_score=min(scores) if scores else None,
-                max_score=max(scores) if scores else None,
+    def summarize_results(self) -> list[SolverSummary]:
+        """ファイルごとに、取得できた時間と成功時の得点を集計する。"""
+
+        by_solver: dict[Path, list[MatchResult]] = {}
+        for path, result in self.rows:
+            by_solver.setdefault(path, []).append(result)
+
+        summaries: list[SolverSummary] = []
+        for path, results in by_solver.items():
+            scores = [row.score for row in results if row.score is not None]
+            times = [row.elapsed_sec for row in results if row.elapsed_sec is not None]
+            summaries.append(
+                SolverSummary(
+                    path=path,
+                    successful_games=len(scores),
+                    total_games=len(results),
+                    mean_elapsed_sec=mean(times) if times else None,
+                    mean_score=mean(scores) if scores else None,
+                    median_score=median(scores) if scores else None,
+                    min_score=min(scores) if scores else None,
+                    max_score=max(scores) if scores else None,
+                )
             )
-        )
-    return summaries
+        return summaries
 
+    def write_results_csv(self, path: Path) -> None:
+        """seed ごとの対戦結果を CSV に書き出す。"""
 
-def write_results_csv(path: Path, rows: Iterable[tuple[Path, ArenaResult]]) -> None:
-    """seed ごとの対戦結果を CSV に書き出す。"""
-
-    with path.open("w", newline="", encoding="utf-8") as output:
-        writer = csv.writer(output)
-        writer.writerow(("solver", "seed", "status", "elapsed_sec", "score", "error"))
-        writer.writerows(
-            (solver, row.seed, row.status, row.elapsed_sec, row.score, row.error)
-            for solver, row in rows
-        )
+        with path.open("w", newline="", encoding="utf-8") as output:
+            writer = csv.writer(output)
+            writer.writerow(
+                ("solver", "seed", "status", "elapsed_sec", "score", "error")
+            )
+            writer.writerows(
+                (solver, row.seed, row.status, row.elapsed_sec, row.score, row.error)
+                for solver, row in self.rows
+            )

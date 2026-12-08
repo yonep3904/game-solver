@@ -8,13 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from game_solver.core import GameBase, SolverBase, play_match
-from game_solver.core.arena import (
-    play_solver_file,
-    summarize_results,
-    write_results_csv,
-)
-from game_solver.core.match import ArenaResult
+from game_solver.core import ArenaResult, GameBase, SolverBase, run_arena, run_match
+from game_solver.core.match import MatchResult, play_match
 from game_solver.game import (
     Action,
     Facility,
@@ -128,7 +123,7 @@ def test_file_match_timing(
         encoding="utf-8",
     )
 
-    result = play_solver_file(
+    result = run_match(
         FixedGame(),
         path,
         seed=42,
@@ -150,19 +145,21 @@ def test_aggregate_results_and_write_csv(tmp_path: Path) -> None:
     """得点0と実測値の欠損を区別して集計・出力する。"""
 
     solver = Path("solver.py")
-    results = [
-        (solver, ArenaResult(0, "ok", elapsed_sec=1.0, score=0)),
-        (solver, ArenaResult(1, "timeout", elapsed_sec=3.5)),
-        (solver, ArenaResult(2, "timeout")),
-    ]
+    results = ArenaResult(
+        (
+            (solver, MatchResult(0, "ok", elapsed_sec=1.0, score=0)),
+            (solver, MatchResult(1, "timeout", elapsed_sec=3.5)),
+            (solver, MatchResult(2, "timeout")),
+        )
+    )
 
-    (summary,) = summarize_results(results)
+    (summary,) = results.summarize_results()
     assert (summary.successful_games, summary.total_games) == (1, 3)
     assert summary.mean_score == 0
     assert summary.mean_elapsed_sec == 2.25
 
     output = tmp_path / "results.csv"
-    write_results_csv(output, results)
+    results.write_results_csv(output)
     with output.open(newline="", encoding="utf-8") as source:
         first, second, third = csv.DictReader(source)
 
@@ -212,10 +209,10 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    result = play_solver_file(
+    result = run_arena(
         TextGame(),
-        path,
-        seed=42,
+        [path],
+        [42, 43],
         time_limit=1.0,
         solver_type=SolverBase,
         codec=TextCodec(),
@@ -223,5 +220,9 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
         watchdog_grace=0.5,
     )
 
-    assert result.status == "ok"
-    assert result.score == 42
+    assert [
+        (solver, match.seed, match.status, match.score) for solver, match in result.rows
+    ] == [
+        (path.resolve(), 42, "ok", 42),
+        (path.resolve(), 43, "ok", 43),
+    ]
