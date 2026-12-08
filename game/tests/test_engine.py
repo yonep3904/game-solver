@@ -33,7 +33,7 @@ def _switchboard(turn_limit: int) -> Problem:
 
     return Problem(
         (
-            (None, BatteryFacility(4)),
+            (None, BatteryFacility(4, 2)),
             (PowerPlant(), Wire(UP | RIGHT)),
             (None, EmergencyFacility(3, deadline=2, bonus=6)),
         ),
@@ -112,7 +112,7 @@ def test_initial_power_does_not_process_facilities() -> None:
     """初期配線が通電済みでも最初の着手まで蓄電と採点を行わない。"""
 
     engine = GameEngine(
-        Problem(((PowerPlant(), Wire(LEFT | RIGHT), BatteryFacility(4)),), 2)
+        Problem(((PowerPlant(), Wire(LEFT | RIGHT), BatteryFacility(4, 2)),), 2)
     )
 
     initial = engine.initial_state()

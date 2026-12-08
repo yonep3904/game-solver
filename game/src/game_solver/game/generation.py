@@ -34,7 +34,7 @@ def generate_simple_problem(
     board[y][0] = PowerPlant()
     for x in range(1, width - 1):
         board[y][x] = _scrambled_wire(rng, LEFT | RIGHT | UP)
-        board[y - 1][x] = BatteryFacility(4) if x == 1 else Facility(2)
+        board[y - 1][x] = BatteryFacility(4, 2) if x == 1 else Facility(2)
         board[y + 1][x] = (
             EmergencyFacility(3, deadline=max(1, turn_limit // 2), bonus=6)
             if x == 1
@@ -98,7 +98,7 @@ def generate_competition_problem(
         selector_y = trunk_y + 2 * dy
         board[selector_y][x] = _scrambled_wire(rng, UP | RIGHT)
         side = rng.choice((-1, 1))
-        board[selector_y][x + side] = BatteryFacility(rng.randint(3, 4))
+        board[selector_y][x + side] = BatteryFacility(rng.randint(3, 4), 2)
         board[selector_y][x - side] = EmergencyFacility(
             rng.randint(3, 4),
             deadline=min(turn_limit, x + 2 + rng.randint(2, 4)),

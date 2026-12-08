@@ -31,7 +31,7 @@ class BatteryFacility:
     """停電中も蓄電残量を消費して基本点を得る施設。"""
 
     points: int
-    capacity: int = 2
+    capacity: int
 
 
 @dataclass(frozen=True, slots=True)
