@@ -52,3 +52,8 @@ class GameSession(GameSessionBase[Problem, State, Action]):
     def __str__(self) -> str:
         """現在の状態の文字列表現を返す。"""
         return str(self._state)
+
+    def powered_cells(self) -> frozenset[tuple[int, int]]:
+        """現在通電しているマスの座標を返す。"""
+
+        return self._engine.powered_cells(self._state)

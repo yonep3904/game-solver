@@ -5,8 +5,8 @@ from __future__ import annotations
 import sys
 from argparse import ArgumentParser, Namespace
 
-from game_solver.game import Game
-from game_solver.game.cui_session import CuiGameSession
+from game_solver.game import Game, GameSession
+from game_solver.presentation.cui import render_session
 
 
 def parse_args(argv: list[str] | None = None) -> Namespace:
@@ -22,11 +22,11 @@ def run(args: Namespace) -> int:
     """各ターンの合法手を表示し、選ばれた操作を適用する。"""
 
     problem = Game().create_problem(args.seed)
-    session = CuiGameSession(problem)
+    session = GameSession(problem)
     color = sys.stdout.isatty()
 
     while not session.is_terminal():
-        print(session.visualize(color=color))
+        print(render_session(session, color=color))
         legal = session.legal_actions()
         for index, action in enumerate(legal):
             print(f"[{index}] {action}")
@@ -44,7 +44,7 @@ def run(args: Namespace) -> int:
         else:
             print("表示された操作の番号を入力してください。")
 
-    print(session.visualize(color=color))
+    print(render_session(session, color=color))
     print(f"終了。得点 {session.score()}")
 
     return 0

@@ -72,3 +72,4 @@ class WaitSolver(Solver):
 - `Game().create_problem(seed)` は配布版の競技設定で問題を生成します。同じ版・同じ seed で同じ問題を再現できます。
 - `Game().score(problem, actions)` は操作列を再生して最終得点を返します。不正手や操作列の長さが不適切な場合は `ValueError` になります。
 - `GameSession(problem)` は現在の状態を保持します。`problem` と `state` を参照でき、`step(action)` で状態を進め、`legal_actions()`・`is_terminal()`・`score()` で現在の状態を調べられます。不正手では状態は更新されません。
+- `GameSession.powered_cells()` は現在通電しているマスの座標 `(x, y)` の集合を返します。
