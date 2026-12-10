@@ -9,13 +9,13 @@ from typing import Final
 ##################################
 
 # 盤面サイズ（横）
-BOARD_WIDTH: Final[int] = 10
+BOARD_WIDTH: Final[int] = 16
 
 # 盤面サイズ（縦）
-BOARD_HEIGHT: Final[int] = 10
+BOARD_HEIGHT: Final[int] = 16
 
 # ターン数
-TURN_LIMIT: Final[int] = 25
+TURN_LIMIT: Final[int] = 40
 
 ##################################
 # 提出規則に関する定数
