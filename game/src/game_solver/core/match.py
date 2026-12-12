@@ -1,29 +1,27 @@
-"""ソルバーの実行時間を計測し、操作列を公式ルールで採点する。"""
+"""ソルバーの実行時間を計測し、指定された問題の操作列を採点する。"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
 from time import perf_counter
 from typing import Literal
 
 from .game import GameBase
 from .solver import SolverBase
 
-type Status = Literal[
-    "ok", "timeout", "solver_error", "invalid_actions", "setup_error", "setup_timeout"
-]
+type MatchStatus = Literal["ok", "solver_error", "invalid_actions"]
 
 
 @dataclass(frozen=True, slots=True)
-class MatchResult:
-    """1試合の結果。解答時間を取得できなかった場合は None を返す。"""
+class MatchResult[ProblemT, ActionT]:
+    """評価に使った問題と、その操作列・実測時間・得点を保持する。"""
 
-    seed: int
-    status: Status
-    elapsed_sec: float | None = None
+    problem: ProblemT
+    status: MatchStatus
+    elapsed_sec: float
     score: int | None = None
     error: str = ""
+    actions: tuple[ActionT, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,41 +53,32 @@ def solve_submission[ProblemT, ActionT](
 def score_submission[ProblemT, ActionT](
     game: GameBase[ProblemT, ActionT],
     problem: ProblemT,
-    seed: int,
     submission: Submission[ActionT],
-    time_limit: float,
-) -> MatchResult:
-    """実測時間を判定し、時間内に返った操作列を公式ルールで採点する。"""
-
-    if not isfinite(time_limit) or time_limit <= 0:
-        raise ValueError("Time limit must be positive and finite")
+) -> MatchResult[ProblemT, ActionT]:
+    """指定された盤面で操作列を検証・採点する。"""
 
     elapsed = submission.elapsed_sec
-    if elapsed > time_limit:
-        return MatchResult(seed, "timeout", elapsed)
     if submission.actions is None:
-        return MatchResult(seed, "solver_error", elapsed, error=submission.error)
+        return MatchResult(problem, "solver_error", elapsed, error=submission.error)
 
     try:
         score = game.score(problem, submission.actions)
     except ValueError as exc:
-        return MatchResult(seed, "invalid_actions", elapsed, error=str(exc))
+        return MatchResult(problem, "invalid_actions", elapsed, error=str(exc))
 
-    return MatchResult(seed, "ok", elapsed, score=score)
+    return MatchResult(
+        problem,
+        "ok",
+        elapsed,
+        score=score,
+        actions=submission.actions,
+    )
 
 
-def play_match[ProblemT, ActionT](
+def evaluate_solver[ProblemT, ActionT](
     game: GameBase[ProblemT, ActionT],
     solver: SolverBase[ProblemT, ActionT],
-    seed: int,
-    time_limit: float,
-) -> MatchResult:
-    """ソルバーのインスタンスで1試合を行い、解答が返った後に時間を判定する。"""
-
-    if not isfinite(time_limit) or time_limit <= 0:
-        raise ValueError("Time limit must be positive and finite")
-
-    problem = game.create_problem(seed)
-    submission = solve_submission(solver, problem)
-
-    return score_submission(game, problem, seed, submission, time_limit)
+    problem: ProblemT,
+) -> MatchResult[ProblemT, ActionT]:
+    """指定された問題でソルバーを実行し、時間を計測して採点する。"""
+    return score_submission(game, problem, solve_submission(solver, problem))

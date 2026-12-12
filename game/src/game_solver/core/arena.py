@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import csv
-import importlib.util
 import json
-import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
-from inspect import isabstract
 from math import isfinite
 from multiprocessing import get_context
 from multiprocessing.connection import Connection
@@ -17,6 +14,7 @@ from pathlib import Path
 from statistics import mean, median
 from threading import Timer
 from time import perf_counter
+from typing import Literal
 
 from .codec import ActionCodec
 from .game import GameBase
@@ -26,41 +24,37 @@ from .match import (
     score_submission,
     solve_submission,
 )
-from .solver import SolverBase
+from .solver import SolverBase, load_solver
+
+type ArenaFailureStatus = Literal[
+    "timeout", "setup_error", "setup_timeout", "solver_error", "invalid_actions"
+]
 
 
-def _load_solver[ProblemT, ActionT](
-    path: Path, solver_type: type[SolverBase[ProblemT, ActionT]]
-) -> SolverBase[ProblemT, ActionT]:
-    """提出ファイルから、引数なしで生成できる具象ソルバーを一つ読み込む。"""
+@dataclass(frozen=True, slots=True)
+class ArenaFailure[ProblemT]:
+    """競技側で実行または提出の受け取りに失敗した結果。"""
 
-    spec = importlib.util.spec_from_file_location("_arena_submission", path)
-    if spec is None or spec.loader is None:
-        raise ValueError(f"Cannot load solver file: {path}")
+    problem: ProblemT
+    status: ArenaFailureStatus
+    elapsed_sec: float | None = None
+    error: str = ""
+    score: None = None
+    actions: None = None
 
-    module = importlib.util.module_from_spec(spec)
-    # 提出モジュールはこの子プロセスの終了まで利用できる。
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
 
-    # 以下の条件を満たすオブジェクトを抽出する
-    # 1. クラスであること
-    # 2. 指定したモジュール内に直接定義されていること
-    # 3. Solver クラスを継承していること
-    # 4. 抽象クラスではないこと
-    classes = {
-        candidate
-        for candidate in vars(module).values()
-        if isinstance(candidate, type)
-        and candidate.__module__ == spec.name
-        and issubclass(candidate, solver_type)
-        and not isabstract(candidate)
-    }
+type ArenaMatchResult[ProblemT, ActionT] = (
+    MatchResult[ProblemT, ActionT] | ArenaFailure[ProblemT]
+)
 
-    if len(classes) != 1:
-        raise ValueError("Define exactly one concrete Solver class")
 
-    return classes.pop()()
+@dataclass(frozen=True, slots=True)
+class ArenaRow[ProblemT, ActionT]:
+    """提出ファイル、盤面生成に使った seed、一試合の結果。"""
+
+    solver: Path
+    seed: int
+    result: ArenaMatchResult[ProblemT, ActionT]
 
 
 def _solver_worker[ProblemT, ActionT](
@@ -75,7 +69,7 @@ def _solver_worker[ProblemT, ActionT](
     with output:
         # セットアップ処理（モジュールのロード・ソルバのコンストラクタ実行）
         try:
-            solver = _load_solver(path, solver_type)
+            solver = load_solver(path, solver_type)
         except Exception as exc:
             output.send_bytes(json.dumps(f"{type(exc).__name__}: {exc}").encode())
             return
@@ -139,10 +133,11 @@ def run_match[ProblemT, ActionT](
     codec: ActionCodec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
-) -> MatchResult:
+) -> ArenaMatchResult[ProblemT, ActionT]:
     """提出を別プロセスで実行し、親プロセスで公式採点する。
 
-    codec と問題は spawn で子プロセスに渡せるよう、pickle 可能であること。
+    問題は seed から生成し、結果に保持する。採点に成功した操作列も保持する。
+    問題と codec は spawn で子プロセスに渡せるよう pickle 可能であること。
     """
 
     if not isfinite(time_limit) or time_limit <= 0:
@@ -172,16 +167,16 @@ def run_match[ProblemT, ActionT](
                 )
                 setup_error = json.loads(_receive(receiver, worker, setup_remaining))
             except TimeoutError:
-                return MatchResult(
-                    seed, "setup_timeout", error="Solver setup timed out"
+                return ArenaFailure(
+                    problem, "setup_timeout", error="Solver setup timed out"
                 )
             except (EOFError, OSError):
-                return MatchResult(
-                    seed, "setup_error", error="Solver exited during setup"
+                return ArenaFailure(
+                    problem, "setup_error", error="Solver exited during setup"
                 )
 
             if setup_error is not None:
-                return MatchResult(seed, "setup_error", error=setup_error)
+                return ArenaFailure(problem, "setup_error", error=setup_error)
 
             # 解答提出の受信
             try:
@@ -189,10 +184,10 @@ def run_match[ProblemT, ActionT](
                     _receive(receiver, worker, time_limit + watchdog_grace)
                 )
             except TimeoutError:
-                return MatchResult(seed, "timeout", error="Solver watchdog expired")
+                return ArenaFailure(problem, "timeout", error="Solver watchdog expired")
             except (EOFError, OSError):
-                return MatchResult(
-                    seed, "solver_error", error="Solver exited without a result"
+                return ArenaFailure(
+                    problem, "solver_error", error="Solver exited without a result"
                 )
         finally:
             if worker.is_alive():
@@ -200,19 +195,21 @@ def run_match[ProblemT, ActionT](
             worker.join()
             worker.close()
 
-    decoded = None
-    if elapsed <= time_limit:
-        if encoding_error is not None:
-            return MatchResult(seed, "invalid_actions", elapsed, error=encoding_error)
-        if actions is not None:
-            try:
-                decoded = tuple(codec.decode(action) for action in actions)
-            except ValueError as exc:
-                return MatchResult(seed, "invalid_actions", elapsed, error=str(exc))
+    if elapsed > time_limit:
+        return ArenaFailure(problem, "timeout", elapsed)
+    if encoding_error is not None:
+        return ArenaFailure(problem, "invalid_actions", elapsed, error=encoding_error)
 
-    return score_submission(
-        game, problem, seed, Submission(decoded, elapsed, error), time_limit
-    )
+    try:
+        decoded = (
+            None
+            if actions is None
+            else tuple(codec.decode(action) for action in actions)
+        )
+    except ValueError as exc:
+        return ArenaFailure(problem, "invalid_actions", elapsed, error=str(exc))
+
+    return score_submission(game, problem, Submission(decoded, elapsed, error))
 
 
 def run_arena[ProblemT, ActionT](
@@ -225,11 +222,11 @@ def run_arena[ProblemT, ActionT](
     codec: ActionCodec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
-) -> ArenaResult:
+) -> ArenaResult[ProblemT, ActionT]:
     """各提出ファイルを同じ seed 群で採点する。"""
 
     shared_seeds = tuple(seeds)
-    rows: list[tuple[Path, MatchResult]] = []
+    rows: list[ArenaRow[ProblemT, ActionT]] = []
     for path in paths:
         resolved = path.resolve()
         for seed in shared_seeds:
@@ -243,7 +240,7 @@ def run_arena[ProblemT, ActionT](
                 setup_limit=setup_limit,
                 watchdog_grace=watchdog_grace,
             )
-            rows.append((resolved, result))
+            rows.append(ArenaRow(resolved, seed, result))
 
     return ArenaResult(tuple(rows))
 
@@ -269,25 +266,27 @@ class SolverSummary:
             summary += f" 平均解答時間 {self.mean_elapsed_sec:.3f} 秒"
         if self.mean_score is not None:
             summary += (
-                f" 平均得点 {self.mean_score:.2f} 中央値 {self.median_score:.2f}"
-                f" 最低 {self.min_score} 最高 {self.max_score}"
+                f" 平均得点 {self.mean_score:.2f}"
+                f" 中央値 {self.median_score:.2f}"
+                f" 最低 {self.min_score}"
+                f" 最高 {self.max_score}"
             )
 
         return summary
 
 
 @dataclass(frozen=True, slots=True)
-class ArenaResult:
+class ArenaResult[ProblemT, ActionT]:
     """提出ファイルと seed ごとの試合結果を実行順に保持する。"""
 
-    rows: tuple[tuple[Path, MatchResult], ...]
+    rows: tuple[ArenaRow[ProblemT, ActionT], ...]
 
     def summarize_results(self) -> list[SolverSummary]:
         """ファイルごとに、取得できた時間と成功時の得点を集計する。"""
 
-        by_solver: dict[Path, list[MatchResult]] = {}
-        for path, result in self.rows:
-            by_solver.setdefault(path, []).append(result)
+        by_solver: dict[Path, list[ArenaMatchResult[ProblemT, ActionT]]] = {}
+        for row in self.rows:
+            by_solver.setdefault(row.solver, []).append(row.result)
 
         summaries: list[SolverSummary] = []
         for path, results in by_solver.items():
@@ -316,6 +315,13 @@ class ArenaResult:
                 ("solver", "seed", "status", "elapsed_sec", "score", "error")
             )
             writer.writerows(
-                (solver, row.seed, row.status, row.elapsed_sec, row.score, row.error)
-                for solver, row in self.rows
+                (
+                    row.solver,
+                    row.seed,
+                    row.result.status,
+                    row.result.elapsed_sec,
+                    row.result.score,
+                    row.result.error,
+                )
+                for row in self.rows
             )

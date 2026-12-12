@@ -58,9 +58,12 @@ def run(args: Namespace) -> int:
         watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
     )
 
-    for path, row in result.rows:
-        if row.status != "ok":
-            print(f"{path} seed={row.seed}: {row.status} {row.error}".rstrip())
+    for row in result.rows:
+        match = row.result
+        if match.status != "ok":
+            print(
+                f"{row.solver} seed={row.seed}: {match.status} {match.error}".rstrip()
+            )
 
     for summary in result.summarize_results():
         print(summary)
@@ -68,7 +71,7 @@ def run(args: Namespace) -> int:
     if args.csv is not None:
         result.write_results_csv(args.csv)
 
-    return int(any(row.status != "ok" for _, row in result.rows))
+    return int(any(row.result.status != "ok" for row in result.rows))
 
 
 if __name__ == "__main__":

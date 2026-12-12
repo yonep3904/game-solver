@@ -8,8 +8,17 @@ from pathlib import Path
 
 import pytest
 
-from game_solver.core import ArenaResult, GameBase, SolverBase, run_arena, run_match
-from game_solver.core.match import MatchResult, play_match
+from game_solver.core import (
+    ArenaFailure,
+    ArenaResult,
+    ArenaRow,
+    GameBase,
+    SolverBase,
+    evaluate_solver,
+    run_arena,
+    run_match,
+)
+from game_solver.core.match import MatchResult
 from game_solver.game import (
     Action,
     Facility,
@@ -48,20 +57,22 @@ class FixedSolver(Solver):
         return [Rotate(1, 2, 3), Wait()]
 
 
-@pytest.mark.parametrize(("elapsed", "status"), [(3.0, "ok"), (3.1, "timeout")])
-def test_play_match_uses_elapsed_time(
-    monkeypatch: pytest.MonkeyPatch, elapsed: float, status: str
+def test_evaluate_solver_keeps_problem_and_measures_without_a_limit(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """インスタンスによる対戦は解答時間と同じ境界で判定する。"""
+    """開発用評価は指定の問題を保持し、実行時間を理由に失格にしない。"""
 
-    ticks = iter((0.0, elapsed))
+    ticks = iter((0.0, 7.0))
     monkeypatch.setattr("game_solver.core.match.perf_counter", lambda: next(ticks))
+    problem = Problem(((PowerPlant(), Facility(1)),), turn_limit=4)
 
-    result = play_match(FixedGame(), FixedSolver(), seed=42, time_limit=3.0)
+    result = evaluate_solver(FixedGame(), FixedSolver(), problem)
 
-    assert result.status == status
-    assert result.elapsed_sec == elapsed
-    assert result.score == (7 if status == "ok" else None)
+    assert result.problem is problem
+    assert result.status == "ok"
+    assert result.elapsed_sec == 7.0
+    assert result.score == 7
+    assert result.actions == (Rotate(1, 2, 3), Wait())
 
 
 @pytest.mark.parametrize(
@@ -134,6 +145,8 @@ def test_file_match_timing(
         watchdog_grace=0.5,
     )
 
+    assert result.problem == FixedGame().create_problem(42)
+    assert result.actions == ((Rotate(1, 2, 3), Wait()) if status == "ok" else None)
     assert result.status == status
     assert result.score == (7 if status == "ok" else None)
     assert (result.elapsed_sec is not None) == reported
@@ -147,9 +160,9 @@ def test_aggregate_results_and_write_csv(tmp_path: Path) -> None:
     solver = Path("solver.py")
     results = ArenaResult(
         (
-            (solver, MatchResult(0, "ok", elapsed_sec=1.0, score=0)),
-            (solver, MatchResult(1, "timeout", elapsed_sec=3.5)),
-            (solver, MatchResult(2, "timeout")),
+            ArenaRow(solver, 0, MatchResult(0, "ok", elapsed_sec=1.0, score=0)),
+            ArenaRow(solver, 1, ArenaFailure(1, "timeout", elapsed_sec=3.5)),
+            ArenaRow(solver, 2, ArenaFailure(2, "timeout")),
         )
     )
 
@@ -221,8 +234,10 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
     )
 
     assert [
-        (solver, match.seed, match.status, match.score) for solver, match in result.rows
+        (row.solver, row.seed, row.result.problem, row.result.status, row.result.score)
+        for row in result.rows
     ] == [
-        (path.resolve(), 42, "ok", 42),
-        (path.resolve(), 43, "ok", 43),
+        (path.resolve(), 42, 42, "ok", 42),
+        (path.resolve(), 43, 43, "ok", 43),
     ]
+    assert [row.result.actions for row in result.rows] == [("42",), ("43",)]
