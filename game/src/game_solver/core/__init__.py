@@ -3,7 +3,7 @@
 from .arena import ArenaResult, SolverSummary, run_arena, run_match
 from .game import GameBase
 from .match import MatchResult
-from .session import GameSessionBase
+from .session import GameSessionBase, TurnTransition
 from .solver import SolverBase
 
 __all__ = [
@@ -13,6 +13,7 @@ __all__ = [
     "MatchResult",
     "SolverBase",
     "SolverSummary",
+    "TurnTransition",
     "run_arena",
     "run_match",
 ]

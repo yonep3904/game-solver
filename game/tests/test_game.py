@@ -8,7 +8,7 @@ from time import perf_counter
 
 import pytest
 
-from game_solver.game import Action, Game, GameEngine, GameSession, Problem, State
+from game_solver.game import Action, Game, GameEngine, GameSession, Problem, State, Wait
 
 pytestmark = pytest.mark.parametrize("seed", range(5))
 
@@ -27,6 +27,8 @@ def _play(problem: Problem, seed: int) -> tuple[list[Action], list[State], int]:
 
     # セッションが渡された問題を保持し、初期状態からプレイできることの確認
     assert session.problem == problem
+    assert session.initial_state is session.state
+    assert session.last_transition is None
     assert not session.is_terminal(), "初期状態が終了状態です"
 
     while not session.is_terminal():
@@ -43,6 +45,13 @@ def _play(problem: Problem, seed: int) -> tuple[list[Action], list[State], int]:
         assert state == snapshot, "探索で入力状態が変わりました"
         assert session.step(action) == expected
         assert session.state == expected
+        transition = session.last_transition
+        assert transition is not None
+        assert (transition.before, transition.action, transition.after) == (
+            snapshot,
+            action,
+            expected,
+        )
         assert state == snapshot, "手動プレイで直前の状態が変わりました"
 
         actions.append(action)
@@ -50,6 +59,12 @@ def _play(problem: Problem, seed: int) -> tuple[list[Action], list[State], int]:
 
     # 終了状態に合法手がなく、得点が0以上の整数であることの確認
     assert not session.legal_actions()
+    expected_history = tuple(zip(actions, states[1:], strict=True))
+    assert session.history == expected_history
+    with pytest.raises(ValueError):
+        session.step(Wait())
+    assert session.history == expected_history
+    assert session.state is states[-1]
     score = session.score()
     assert type(score) is int
     assert score >= 0
