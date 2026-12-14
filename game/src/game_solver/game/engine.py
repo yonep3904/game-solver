@@ -1,4 +1,4 @@
-"""問題生成と、採点と参加者の探索に共通の公式ルールを提供する。"""
+"""採点と参加者の探索に共通の公式ルールを提供する。"""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from .wire import DOWN, LEFT, RIGHT, UP, same_wire_shape, wire_orientations
 # yx: 隣接マスの相対位置の y 成分
 # outlet: 現在のマスから見た接続方向
 # inlet: 隣接マスから見た接続方向
-_DIRECTIONS = (
+_DIRECTIONS: Final = (
     (0, -1, UP, DOWN),
     (1, 0, RIGHT, LEFT),
     (0, 1, DOWN, UP),
@@ -33,7 +33,7 @@ _LRU_CACHE_SIZE: Final = 1024
 
 
 class GameEngine:
-    """問題生成、状態遷移、得点計算を定義する公式エンジン。
+    """状態遷移、得点計算を定義する公式エンジン。
 
     進行中の状態は呼び出し側が保持する。参加者は直接利用でき、
     独自エンジンの遷移と得点を検証する際にも参照できる。
