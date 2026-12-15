@@ -29,7 +29,7 @@ typecheck() {
 
 test_suite() {
     local result=0
-    uv run --no-sync pytest || result=$?
+    uv run --no-sync pytest tests || result=$?
     case "$result" in
         0) ;;
         5) echo "No Python tests collected." ;;
