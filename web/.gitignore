@@ -1,5 +1,7 @@
 # build output
 dist/
+/public/game/game.zip
+
 # generated types
 .astro/
 

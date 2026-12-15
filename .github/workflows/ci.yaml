@@ -33,3 +33,27 @@ jobs:
         run: bash scripts/ci.sh typecheck
       - name: Run tests
         run: bash scripts/ci.sh test
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - name: Set up dependencies
+        run: bash web/scripts/ci.sh setup
+      - name: Build static site
+        run: bash web/scripts/ci.sh build
+      - name: Check formatting
+        run: bash web/scripts/ci.sh format
+      - name: Lint
+        run: bash web/scripts/ci.sh lint
+      - name: Type-check Astro and TypeScript
+        run: bash web/scripts/ci.sh typecheck
