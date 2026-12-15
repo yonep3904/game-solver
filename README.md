@@ -18,7 +18,7 @@
 | [`arena.py`](arena.py) | 同じ盤面で複数のソルバーを比較する |
 | [`solvers/`](solvers/) | 参加者がソルバーを書くためのひな形 |
 | [`src/game_solver/`](src/game_solver/) | Python パッケージ。参加者向けの型と公式ゲームエンジンを提供する |
-| [`docs/`](docs/) | 対戦手順、Python API などに関するドキュメント |
+| [`docs/`](docs/) | 課題要件、設計、参加者向けドキュメント
 
 ## セットアップ
 
@@ -46,7 +46,7 @@ GUI では配線をクリックして回転を試し、Enter で確定、Space �
 **端末で遊ぶ**
 
 ```sh
-uv run python play.py --seed 0
+uv run python play_cui.py --seed 0
 ```
 
 表示された合法手の番号を入力すると、1ターン進みます。別の盤面で遊ぶには `--seed` の値を変えます。
@@ -54,7 +54,7 @@ uv run python play.py --seed 0
 **ソルバーを試す**
 
 1. [提出テンプレート](solvers/template.py) を `solvers/my_solver.py` にコピーします。
-2. `solve(problem)` に戦略を実装し、操作列を返します。まずは [待機するソルバーの例](docs/ゲームのPython仕様.md) を参考にしてください。
+2. `solve(problem)` に戦略を実装し、操作列を返します。まずは [待機するソルバーの例](docs/競技参加者用/ゲームのPython仕様.md) を参考にしてください。
 3. 対戦を実行します。比較するソルバーがある場合は、同じコマンドにファイルを追加できます。
 
 ```sh
@@ -63,8 +63,8 @@ uv run python arena.py solvers/my_solver.py -n 5
 
 ## ドキュメント
 
-- [ゲームのルール](docs/ゲームのルール.md)
-- [ソルバー提出と対戦](docs/ソルバー提出と対戦.md)
-- [ゲームの Python API](docs/ゲームのPython仕様.md)
-- [コマンドの使い方](docs/コマンドの使い方.md)
-- [VS Code での設定](docs/エディタ設定.md)
+- [ゲームのルール](docs/競技参加者用/ゲームのルール.md)
+- [ソルバー提出と対戦](docs/競技参加者用/ソルバー提出と対戦.md)
+- [ゲームの Python API](docs/競技参加者用/ゲームのPython仕様.md)
+- [コマンドの使い方](docs/競技参加者用/コマンドの使い方.md)
+- [VS Code での設定](docs/競技参加者用/エディタ設定.md)
