@@ -1,8 +1,9 @@
-name: CI
+name: CI/CD
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -57,3 +58,33 @@ jobs:
         run: bash web/scripts/ci.sh lint
       - name: Type-check Astro and TypeScript
         run: bash web/scripts/ci.sh typecheck
+      - name: Validate Workers deployment
+        run: bash web/scripts/ci.sh deploy-check
+
+  deploy-web:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [game, web]
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: deploy-web-production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - name: Set up dependencies
+        run: bash web/scripts/ci.sh setup
+      - name: Build static site
+        run: bash web/scripts/ci.sh build
+      - name: Deploy to Cloudflare Workers
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm -C web run deploy

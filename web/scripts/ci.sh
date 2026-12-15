@@ -23,8 +23,12 @@ typecheck() {
     pnpm run typecheck
 }
 
+deploy-check() {
+    pnpm run deploy:check
+}
+
 case "${1:-all}" in
-    all) setup; build; format; lint; typecheck ;;
-    setup|build|format|lint|typecheck) "$1" ;;
-    *) echo "Usage: $0 [all|setup|build|format|lint|typecheck]" >&2; exit 2 ;;
+    all) setup; build; format; lint; typecheck; deploy-check ;;
+    setup|build|format|lint|typecheck|deploy-check) "$1" ;;
+    *) echo "Usage: $0 [all|setup|build|format|lint|typecheck|deploy-check]" >&2; exit 2 ;;
 esac

@@ -9,6 +9,8 @@
     "dev": "pnpm run prepare:game && astro dev",
     "prepare:game": "python3 scripts/build-game.py",
     "build": "pnpm run prepare:game && astro build",
+    "deploy": "wrangler deploy",
+    "deploy:check": "wrangler deploy --dry-run",
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "astro check",
@@ -25,6 +27,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@biomejs/biome": "2.6.11",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "wrangler": "^4.173.1"
   }
 }

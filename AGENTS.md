@@ -20,7 +20,7 @@ The repository root is the uv project. Participant solvers and the competition C
 
 ## Setup and Commands
 
-Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright uses Node.js 24. See the [CI workflow](.github/workflows/ci.yaml) for tool versions.
+Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright uses Node.js 24. See the [CI/CD workflow](.github/workflows/ci-cd.yaml) for tool versions.
 
 Run these commands from the repository root.
 
