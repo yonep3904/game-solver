@@ -55,7 +55,14 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.pyright]
-include = ["*.py", "benchmarks", "solvers", "src", "tests"]
+include = [
+    "*.py",
+    "benchmarks",
+    "solvers",
+    "src",
+    "tests",
+    "web/public/game/start.py",
+]
 pythonVersion = "3.13"
 venvPath = "."
 venv = ".venv"
