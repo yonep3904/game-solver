@@ -21,7 +21,10 @@ async function fetchGameFile(name: string): Promise<Response> {
 }
 
 /** Pyodide にゲームを読み込んで起動し、進捗やエラーをページに表示する。 */
-async function startGame(status: HTMLElement): Promise<void> {
+async function startGame(
+  startup: HTMLElement,
+  status: HTMLElement,
+): Promise<void> {
   try {
     // Vite のバンドルには含めず、ブラウザーから CDN のモジュールを読み込む
     const { loadPyodide }: PyodideModule = await import(
@@ -43,15 +46,18 @@ async function startGame(status: HTMLElement): Promise<void> {
     // start.py が game_solver を import できるよう、先に Pyodide のファイルシステムへ展開する
     pyodide.unpackArchive(await game.arrayBuffer(), "zip");
     await pyodide.runPythonAsync(await start.text());
-    status.hidden = true;
+    startup.hidden = true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     status.textContent = `ゲームを起動できませんでした。\n${message}`;
     console.error(error);
+  } finally {
+    startup.querySelector("l-cardio")?.remove();
   }
 }
 
+const startupElement = document.getElementById("startup");
 const statusElement = document.getElementById("status");
-if (statusElement) {
-  void startGame(statusElement);
+if (startupElement && statusElement) {
+  void startGame(startupElement, statusElement);
 }

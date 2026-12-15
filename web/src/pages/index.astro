@@ -6,9 +6,15 @@
     <title>Grid Restore</title>
   </head>
   <body>
-    <p id="status" role="status">Python を読み込んでいます…</p>
+    <div id="startup">
+      <l-cardio color="currentColor" aria-hidden="true"></l-cardio>
+      <p id="status" role="status">Python を読み込んでいます…</p>
+    </div>
     <script>
+    import { cardio } from "ldrs";
     import "../scripts/start-game";
+
+    cardio.register();
     </script>
   </body>
 </html>
@@ -29,9 +35,20 @@ body > canvas {
   margin: auto;
 }
 
-#status {
+#startup {
   margin: auto;
   padding: 1rem;
+  text-align: center;
+}
+
+#status {
+  margin: 0.75rem 0 0;
   white-space: pre-wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  l-cardio {
+    display: none;
+  }
 }
 </style>
