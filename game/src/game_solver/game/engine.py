@@ -1,4 +1,4 @@
-"""問題生成と、採点と参加者の探索に共通の公式ルールを提供する。"""
+"""採点と参加者の探索に共通の公式ルールを提供する。"""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from .wire import DOWN, LEFT, RIGHT, UP, same_wire_shape, wire_orientations
 # yx: 隣接マスの相対位置の y 成分
 # outlet: 現在のマスから見た接続方向
 # inlet: 隣接マスから見た接続方向
-_DIRECTIONS = (
+_DIRECTIONS: Final = (
     (0, -1, UP, DOWN),
     (1, 0, RIGHT, LEFT),
     (0, 1, DOWN, UP),
@@ -33,7 +33,7 @@ _LRU_CACHE_SIZE: Final = 1024
 
 
 class GameEngine:
-    """問題生成、状態遷移、得点計算を定義する公式エンジン。
+    """状態遷移、得点計算を定義する公式エンジン。
 
     進行中の状態は呼び出し側が保持する。参加者は直接利用でき、
     独自エンジンの遷移と得点を検証する際にも参照できる。
@@ -244,34 +244,34 @@ class GameEngine:
         pending = list(self._plants)
 
         while pending:
-            index = pending.pop()  # 現在マスは発電所か配線マス
-            current_mask = masks[index]
-            current_is_wire = current_mask != 0
+            source = pending.pop()  # 送電元は発電所か配線マス
+            source_mask = masks[source]
+            source_is_wire = source_mask != 0  # False の場合は発電所か施設となる
 
-            for neighbor, outlet, inlet in self._neighbors[index]:
-                # 隣接マスが既に通電している場合はスキップ
-                if neighbor in powered:
+            for target, outlet, inlet in self._neighbors[source]:
+                # 送電先が既に通電している場合はスキップ
+                if target in powered:
                     continue
 
-                # 現在マスが配線で隣接マスに接続していない場合はスキップ
-                if current_is_wire and not (current_mask & outlet):
+                # 送電元が配線なら送電先への接続口が必要
+                if source_is_wire and not (source_mask & outlet):
                     continue
 
-                # 隣接マスは施設か配線マス
-                neighbor_mask = masks[neighbor]
-                neighbor_is_wire = neighbor_mask != 0
-                if neighbor_is_wire:
-                    # 隣接マスが配線で現在マスに接続していない場合はスキップ
-                    if not (masks[neighbor] & inlet):
+                # 送電先は施設か配線マス
+                target_mask = masks[target]
+                target_is_wire = target_mask != 0
+
+                if target_is_wire:
+                    # 送電先が配線なら送電元への接続口が必要
+                    if not (target_mask & inlet):
                         continue
 
-                    pending.append(neighbor)
-
-                elif not current_is_wire:
+                    pending.append(target)
+                elif not source_is_wire:
                     # 発電所から施設への直接給電は不可
                     continue
 
-                # 隣接マスを通電済みに追加
-                powered.add(neighbor)
+                # 送電先を通電済みに追加
+                powered.add(target)
 
         return frozenset(powered)

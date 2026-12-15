@@ -1,4 +1,4 @@
-"""手動プレイのセッションに端末向けの盤面表示を追加する。"""
+"""手動プレイの盤面と進行状況を端末向けに表示する。"""
 
 from __future__ import annotations
 
@@ -6,18 +6,15 @@ import re
 from itertools import zip_longest
 from typing import TYPE_CHECKING
 
-from ._board_text import render_board, render_problem
-from .problem import (
+from game_solver.game._board_text import render_board, render_problem
+from game_solver.game.problem import (
     BatteryFacility,
     EmergencyFacility,
     PowerPlant,
 )
-from .session import GameSession
 
 if TYPE_CHECKING:
-    from .engine import GameEngine
-    from .problem import Cell
-    from .state import State
+    from game_solver.game import Cell, GameSession
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -41,11 +38,12 @@ def _color_tile(cell: Cell, lines: tuple[str, ...], powered: bool) -> tuple[str,
     return lines
 
 
-def _render_state(engine: GameEngine, state: State, *, color: bool) -> str:
+def _render_state(session: GameSession, *, color: bool) -> str:
     """現在の配線、受電先、蓄電残量、復旧記録、得点を表示する。"""
 
-    problem = engine.problem
-    powered = engine.powered_cells(state)
+    problem = session.problem
+    state = session.state
+    powered = session.powered_cells()
     lines = [
         "State (current board)",
         *render_board(
@@ -87,13 +85,10 @@ def _side_by_side(left: str, right: str) -> str:
     )
 
 
-class CuiGameSession(GameSession):
-    """公式ルールで進行し、初期盤面と現在盤面を端末向けに表示する。"""
+def render_session(session: GameSession, *, color: bool = True) -> str:
+    """初期盤面と現在盤面を横に並べた文字列を返す。"""
 
-    def visualize(self, *, color: bool = True) -> str:
-        """問題の初期盤面と現在盤面を横に並べた文字列を返す。"""
-
-        return _side_by_side(
-            render_problem(self.problem, style=_color_tile if color else None),
-            _render_state(self._engine, self.state, color=color),
-        )
+    return _side_by_side(
+        render_problem(session.problem, style=_color_tile if color else None),
+        _render_state(session, color=color),
+    )

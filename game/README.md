@@ -12,12 +12,13 @@
 
 | パス | 内容 |
 | --- | --- |
-| [`main.py`](main.py) | seed から生成した初期盤面を表示する |
-| [`play.py`](play.py) | 端末でゲームを1ターンずつ遊ぶ |
+| [`play_cui.py`](play_cui.py) | 端末でゲームを1ターンずつ遊ぶ |
+| [`play_gui.py`](play_gui.py) | ネイティブ GUI で遊ぶ |
+| [`visualize_solver.py`](visualize_solver.py) | ソルバーの操作列をネイティブ GUI で再生する |
 | [`arena.py`](arena.py) | 同じ盤面で複数のソルバーを比較する |
 | [`solvers/`](solvers/) | 参加者がソルバーを書くためのひな形 |
 | [`src/game_solver/`](src/game_solver/) | Python パッケージ。参加者向けの型と公式ゲームエンジンを提供する |
-| [`docs/`](docs/) | 参加者向けの対戦手順、Python API、エディタ設定 |
+| [`docs/`](docs/) | 対戦手順、Python API などに関するドキュメント |
 
 ## セットアップ
 
@@ -32,6 +33,15 @@ uv sync
 ```
 
 ## 基本的な使い方
+
+**GUI で遊ぶ・ソルバーの操作を見る**
+
+```sh
+uv run python play_gui.py --seed 0
+uv run python visualize_solver.py solvers/my_solver.py --seed 0
+```
+
+GUI では配線をクリックして回転を試し、Enter で確定、Space で待機します。ソルバー再生の既定は公式盤面です。`--width`、`--height`、`--turns` を指定して練習用盤面を再生できます。
 
 **端末で遊ぶ**
 

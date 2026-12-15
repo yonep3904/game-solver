@@ -1,0 +1,225 @@
+"""seed 入力とタイトル画面。"""
+
+from itertools import pairwise
+from secrets import randbits
+from typing import Final
+
+import arcade
+from arcade import Sprite, SpriteList
+from arcade.gui import UIManager
+
+from ..logic import BoardSettings, ManualPlay
+from .interface import (
+    FRAME,
+    MINT,
+    MUTED,
+    PANEL,
+    PINK,
+    Labels,
+    add_button,
+    backdrop,
+    draw_shortcut,
+)
+from .play_views import ManualGameView
+
+# seed の生成範囲と入力欄の最大文字数
+_RANDOM_SEED_BITS: Final = 32
+_SEED_INPUT_LIMIT: Final = 22
+
+# 開始ボタンと入力欄の位置・大きさ
+_START_BUTTON_AREA: Final = arcade.LBWH(74, 181, 333, 52)
+_SEED_FIELD: Final = arcade.LBWH(74, 253, 333, 46)
+
+# タイトル、説明、入力欄に添えるラベルの座標と文字サイズ
+_TITLE_FIRST_LINE: Final = (70, 548, 83)
+_TITLE_SECOND_LINE: Final = (70, 450, 72)
+_DESCRIPTION_LABEL: Final = (74, 374, 17)
+_SEED_HEADING: Final = (75, 317, 12)
+_SEED_LABEL: Final = (88, 276, 14)
+_ERROR_LABEL: Final = (75, 147, 13)
+_START_SHORTCUT_POSITION: Final = (207, 22)
+
+# 回路図を流れる光のスプライト
+_TITLE_HALO_TEXTURE_SIZE: Final = 128
+_TITLE_HALO_COLOR: Final = (255, 255, 255, 255)
+_TITLE_HALO_SCALE: Final = 1.8
+_TITLE_HALO_ALPHA: Final = 130
+
+# 回路図の主経路と分岐を構成する画面座標
+_CIRCUIT_PATH: Final = ((619, 174), (619, 369), (783, 369), (783, 530), (999, 530))
+_CIRCUIT_BRANCH_ENDS: Final = ((961, 244), (783, 218))
+_CIRCUIT_BRANCHES: Final = (
+    (783, 369, 961, 369),
+    (961, 369, *_CIRCUIT_BRANCH_ENDS[0]),
+    (783, 369, *_CIRCUIT_BRANCH_ENDS[1]),
+)
+
+# 回路図の線幅・配色と、光が移動する速さ
+_CIRCUIT_GLOW_COLOR: Final = (20, 51, 61)
+_CIRCUIT_GLOW_WIDTH: Final = 18
+_CIRCUIT_TRACE_COLOR: Final = (48, 146, 130)
+_CIRCUIT_TRACE_WIDTH: Final = 3
+_CIRCUIT_NODE_RADIUS: Final = 12
+_CIRCUIT_NODE_STROKE: Final = 2
+_CIRCUIT_EDGES_PER_SECOND: Final = 1.25
+_CIRCUIT_HEAD_RADIUS: Final = 4
+
+
+class TitleView(arcade.View):
+    """seed を入力し、Arcade のプレイ画面へ切り替える。"""
+
+    def __init__(self, seed: int | None = None) -> None:
+        """seed 入力欄の初期値、開始ボタン、背景演出を用意する。"""
+
+        super().__init__()
+        self.seed = "" if seed is None else str(seed)
+        self.error = ""
+        self.labels = Labels()
+        self.elapsed = 0.0
+        self.ui = UIManager()
+
+        add_button(
+            self.ui,
+            _START_BUTTON_AREA,
+            "Begin shift",
+            self._start,
+            primary=True,
+        )
+
+        self._halo_list: SpriteList[Sprite] = SpriteList()
+        self._halo = Sprite(
+            arcade.make_soft_circle_texture(
+                _TITLE_HALO_TEXTURE_SIZE, _TITLE_HALO_COLOR
+            ),
+            scale=_TITLE_HALO_SCALE,
+        )
+        self._halo.color = MINT
+        self._halo.alpha = _TITLE_HALO_ALPHA
+        self._halo_list.append(self._halo)
+
+    def _start(self) -> None:
+        """入力された seed で盤面を作り、手動プレイ画面を開く。"""
+
+        try:
+            seed = (
+                int(self.seed.strip())
+                if self.seed.strip()
+                else randbits(_RANDOM_SEED_BITS)
+            )
+            problem = BoardSettings(seed).create_problem()
+        except ValueError:
+            self.error = "Enter an integer seed or leave the field empty."
+            return
+
+        # タイトルへ戻る際も、実際に使った seed を入力欄に残す
+        self.window.show_view(
+            ManualGameView(
+                ManualPlay(problem),
+                seed,
+                lambda: self.window.show_view(TitleView(seed)),
+            )
+        )
+
+    def on_update(self, delta_time: float) -> None:
+        """タイトルの配線に沿って光を移動させる。"""
+
+        self.elapsed += delta_time
+
+    def on_show_view(self) -> None:
+        """タイトルのボタンで入力を受け付ける。"""
+
+        self.ui.enable()
+
+    def on_hide_view(self) -> None:
+        """画面を切り替えるときにボタンの入力受付を解除する。"""
+
+        self.ui.disable()
+
+    def on_text(self, text: str) -> None:
+        """seed 欄に数字または先頭の負号を入力する。"""
+
+        if len(self.seed) < _SEED_INPUT_LIMIT and (
+            text.isdecimal() or (not self.seed and text == "-")
+        ):
+            self.seed += text
+            self.error = ""
+
+    def on_key_press(self, symbol: int, modifiers: int) -> None:
+        """seed の削除やゲーム開始を処理する。"""
+
+        if symbol == arcade.key.ENTER:
+            self._start()
+        elif symbol == arcade.key.BACKSPACE:
+            self.seed = self.seed[:-1]
+            self.error = ""
+        elif symbol == arcade.key.ESCAPE:
+            self.window.close()
+
+    def on_draw(self) -> None:
+        """タイトル、seed 欄、動く回路図を描く。"""
+
+        self.clear()
+        backdrop()
+
+        draw = self.labels.draw
+        draw("title_a", "GRID", *_TITLE_FIRST_LINE, bold=True)
+        draw("title_b", "RESTORE", *_TITLE_SECOND_LINE, MINT, bold=True)
+        draw(
+            "purpose",
+            "Rotate the wires. Bring the city back online.",
+            *_DESCRIPTION_LABEL,
+            MUTED,
+        )
+
+        # 入力欄の枠、現在の入力値、入力エラーを描く
+        draw("seed_label", "BOARD SEED", *_SEED_HEADING, MUTED, mono=True)
+
+        field = _SEED_FIELD
+        arcade.draw_rect_filled(field, PANEL)
+        arcade.draw_rect_outline(field, FRAME)
+        draw("seed", self.seed or "Random if empty", *_SEED_LABEL, mono=True)
+
+        if self.error:
+            draw("error", self.error, *_ERROR_LABEL, PINK)
+
+        self._draw_circuit()
+        draw_shortcut(
+            self.labels, "start", "Begin shift", "Enter", *_START_SHORTCUT_POSITION
+        )
+        self.ui.draw()
+
+    def _draw_circuit(self) -> None:
+        """装飾用の回路図と、主経路に沿って周回する光を描く。"""
+
+        nodes = _CIRCUIT_PATH
+        for (x1, y1), (x2, y2) in pairwise(nodes):
+            arcade.draw_line(x1, y1, x2, y2, _CIRCUIT_GLOW_COLOR, _CIRCUIT_GLOW_WIDTH)
+            arcade.draw_line(x1, y1, x2, y2, _CIRCUIT_TRACE_COLOR, _CIRCUIT_TRACE_WIDTH)
+
+        for x1, y1, x2, y2 in _CIRCUIT_BRANCHES:
+            arcade.draw_line(x1, y1, x2, y2, FRAME, _CIRCUIT_TRACE_WIDTH)
+
+        # 主経路の節と分岐の端点に丸い接点を描く
+        for x, y in (*nodes, *_CIRCUIT_BRANCH_ENDS):
+            arcade.draw_circle_filled(x, y, _CIRCUIT_NODE_RADIUS, PANEL)
+            arcade.draw_circle_outline(
+                x,
+                y,
+                _CIRCUIT_NODE_RADIUS,
+                MINT if (x, y) in nodes else FRAME,
+                _CIRCUIT_NODE_STROKE,
+            )
+
+        # 経過時間を辺番号と辺内の進捗に分け、光の位置を補間する
+        progress = self.elapsed * _CIRCUIT_EDGES_PER_SECOND % (len(nodes) - 1)
+        index = int(progress)
+
+        part = progress - index
+        x1, y1 = nodes[index]
+        x2, y2 = nodes[index + 1]
+
+        self._halo.position = x1 + (x2 - x1) * part, y1 + (y2 - y1) * part
+
+        ctx = self.window.ctx
+        self._halo_list.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
+        arcade.draw_circle_filled(*self._halo.position, _CIRCUIT_HEAD_RADIUS, MINT)
