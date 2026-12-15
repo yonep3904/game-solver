@@ -5,8 +5,8 @@ from __future__ import annotations
 import sys
 from argparse import ArgumentParser, Namespace
 
+from game_solver.cui import render_session
 from game_solver.game import Game, GameSession
-from game_solver.presentation.cui import render_session
 
 
 def parse_args(argv: list[str] | None = None) -> Namespace:
