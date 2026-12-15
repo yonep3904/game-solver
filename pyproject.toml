@@ -4,9 +4,7 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = [
-    "arcade>=3.3.3",
-]
+dependencies = ["arcade>=3.3.3"]
 
 [dependency-groups]
 dev = [
@@ -30,7 +28,7 @@ wheel.packages = ["src/game_solver"]
 
 [tool.ruff]
 line-length = 88
-extend-exclude = ["src/game_solver/_core.pyi"]
+extend-exclude = ["kit", "src/game_solver/_core.pyi"]
 
 [tool.ruff.lint]
 select = [
@@ -57,6 +55,7 @@ quote-style = "double"
 indent-style = "space"
 
 [tool.pyright]
+include = ["*.py", "benchmarks", "solvers", "src", "tests"]
 pythonVersion = "3.13"
 venvPath = "."
 venv = ".venv"
