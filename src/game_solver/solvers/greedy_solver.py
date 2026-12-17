@@ -10,6 +10,7 @@ class GreedySolver(Solver):
 
     def solve(self, problem: Problem) -> list[Action]:
         """1手先読みの貪欲法で操作列を構築する。"""
+
         engine = GameEngine(problem)
         state = engine.initial_state()
         actions: list[Action] = []
@@ -22,6 +23,7 @@ class GreedySolver(Solver):
             for action in engine.legal_actions(state):
                 if isinstance(action, Wait):
                     continue
+
                 next_state = engine.apply_action(state, action)
                 if next_state.total_score > best_score:
                     best_action = action

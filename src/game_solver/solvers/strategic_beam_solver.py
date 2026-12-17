@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from time import perf_counter
+from typing import Final
 
 from game_solver.game import (
     DOWN,
@@ -17,18 +18,47 @@ from game_solver.game import (
     PowerPlant,
     Problem,
     Rotate,
+    Solver,
     Wait,
     Wire,
 )
-from game_solver.game.solver import Solver
 from game_solver.game.wire import WireMask, wire_orientations
 
-_DIRS: tuple[tuple[int, int, WireMask, WireMask], ...] = (
+_DIRECTIONS: Final = (
     (0, -1, UP, DOWN),
     (1, 0, RIGHT, LEFT),
     (0, 1, DOWN, UP),
     (-1, 0, LEFT, RIGHT),
 )
+
+
+# セル番号で参照する配列に格納する施設種別
+_NO_FACILITY: Final = 0
+_NORMAL_FACILITY: Final = 1
+_BATTERY_FACILITY: Final = 2
+_EMERGENCY_FACILITY: Final = 3
+_NO_FACILITY_SLOT: Final = -1
+_UNREACHABLE_DISTANCE: Final = 999
+
+
+# 継続通電と未通電施設の見込みを割り引く評価係数
+_POWERED_VALUE_WEIGHT: Final = 0.65
+_BATTERY_RECHARGE_WEIGHT: Final = 0.55
+_REACHABLE_EMERGENCY_BONUS_WEIGHT: Final = 1.4
+_REACHABLE_VALUE_WEIGHT: Final = 0.42
+_REACHABLE_DISTANCE_WEIGHT: Final = 0.65
+
+# 残り時間が短くなったときに展開する状態数を絞る
+_GREEDY_BUDGET_SEC: Final = 0.05
+_NARROW_BEAM_BUDGET_SEC: Final = 0.45
+_NARROW_BEAM_MIN_WIDTH: Final = 4
+_NARROW_BEAM_MAX_WIDTH: Final = 12
+_ADAPTIVE_BEAM_MIN_WIDTH: Final = 8
+_MIN_REFERENCE_BUDGET_SEC: Final = 0.2
+_REFERENCE_BUDGET_PER_TURN_SEC: Final = 0.04
+
+# (masks, charge, ever, total_score, eval_score, parent_idx, move)
+type _BeamEntry = tuple[bytes, bytes, bytes, int, float, int, tuple[int, int] | None]
 
 
 class _CompiledBoard:
@@ -46,9 +76,9 @@ class _CompiledBoard:
         self.orientations: list[tuple[WireMask, ...]] = [() for _ in range(self.size)]
         self.rotatable_wires: list[int] = []
 
-        self.fac_kind = [0] * self.size
+        self.fac_kind = [_NO_FACILITY] * self.size
         self.fac_points = [0] * self.size
-        self.fac_slot = [-1] * self.size
+        self.fac_slot = [_NO_FACILITY_SLOT] * self.size
 
         self.plants: list[int] = []
         self.normals: list[tuple[int, int]] = []
@@ -65,33 +95,40 @@ class _CompiledBoard:
         for y, row in enumerate(problem.board):
             for x, cell in enumerate(row):
                 idx = y * self.width + x
-                if isinstance(cell, PowerPlant):
-                    self.is_plant[idx] = True
-                    self.plants.append(idx)
-                elif isinstance(cell, Wire):
-                    self.is_wire[idx] = True
-                    self.initial_masks[idx] = cell.initial_mask
-                    orients = wire_orientations(cell.initial_mask)
-                    self.orientations[idx] = orients
-                    if len(orients) > 1:
-                        self.rotatable_wires.append(idx)
-                elif isinstance(cell, Facility):
-                    self.fac_kind[idx] = 1
-                    self.fac_points[idx] = cell.points
-                    self.normals.append((idx, cell.points))
-                    self.all_facilities.append((idx, 1, cell.points, -1))
-                elif isinstance(cell, BatteryFacility):
-                    slot = bat_map[(x, y)]
-                    self.fac_kind[idx] = 2
-                    self.fac_points[idx] = cell.points
-                    self.fac_slot[idx] = slot
-                    self.all_facilities.append((idx, 2, cell.points, slot))
-                elif isinstance(cell, EmergencyFacility):
-                    slot = emg_map[(x, y)]
-                    self.fac_kind[idx] = 3
-                    self.fac_points[idx] = cell.points
-                    self.fac_slot[idx] = slot
-                    self.all_facilities.append((idx, 3, cell.points, slot))
+                match cell:
+                    case PowerPlant():
+                        self.is_plant[idx] = True
+                        self.plants.append(idx)
+                    case Wire(initial_mask=initial_mask):
+                        self.is_wire[idx] = True
+                        self.initial_masks[idx] = initial_mask
+                        orients = wire_orientations(initial_mask)
+                        self.orientations[idx] = orients
+                        if len(orients) > 1:
+                            self.rotatable_wires.append(idx)
+                    case Facility(points=points):
+                        self.fac_kind[idx] = _NORMAL_FACILITY
+                        self.fac_points[idx] = points
+                        self.normals.append((idx, points))
+                        self.all_facilities.append(
+                            (idx, _NORMAL_FACILITY, points, _NO_FACILITY_SLOT)
+                        )
+                    case BatteryFacility(points=points):
+                        slot = bat_map[(x, y)]
+                        self.fac_kind[idx] = _BATTERY_FACILITY
+                        self.fac_points[idx] = points
+                        self.fac_slot[idx] = slot
+                        self.all_facilities.append(
+                            (idx, _BATTERY_FACILITY, points, slot)
+                        )
+                    case EmergencyFacility(points=points):
+                        slot = emg_map[(x, y)]
+                        self.fac_kind[idx] = _EMERGENCY_FACILITY
+                        self.fac_points[idx] = points
+                        self.fac_slot[idx] = slot
+                        self.all_facilities.append(
+                            (idx, _EMERGENCY_FACILITY, points, slot)
+                        )
 
         for x, y in problem.battery_positions:
             bcell = problem.board[y][x]
@@ -111,7 +148,7 @@ class _CompiledBoard:
                 if problem.board[y][x] is None:
                     continue
                 adj: list[tuple[int, int, int]] = []
-                for dx, dy, outlet, inlet in _DIRS:
+                for dx, dy, outlet, inlet in _DIRECTIONS:
                     nx, ny = x + dx, y + dy
                     if (
                         0 <= nx < self.width
@@ -129,8 +166,8 @@ class _CompiledBoard:
 
     def _bfs_from_cell(self, target_idx: int) -> list[int]:
         """対象施設から配線網上の最短ホップ数を求める。"""
-        inf = 999
-        d = [inf] * self.size
+
+        d = [_UNREACHABLE_DISTANCE] * self.size
         d[target_idx] = 0
         q: deque[int] = deque([target_idx])
         while q:
@@ -144,6 +181,7 @@ class _CompiledBoard:
 
     def compute_powered(self, masks: bytes) -> tuple[int, list[int]]:
         """通電セルに stamp を付け、未通電隣接を持つ成長境界セル一覧を返す。"""
+
         self._stamp += 1
         stamp = self._stamp
         visited = self._visited
@@ -179,6 +217,7 @@ class _CompiledBoard:
 
     def candidate_moves(self, masks: bytes, stamp: int) -> list[tuple[int, int] | None]:
         """通電中または通電網に隣接する回転可能配線のみを展開する。"""
+
         visited = self._visited
         neighbors = self.neighbors
         orientations = self.orientations
@@ -213,6 +252,7 @@ class _CompiledBoard:
         move: tuple[int, int] | None,
     ) -> tuple[bytes, bytes, bytes, int, float]:
         """1手を適用して次状態とポテンシャル評価値を返す。"""
+
         if move is None:
             new_masks = masks
         else:
@@ -233,7 +273,7 @@ class _CompiledBoard:
         for idx, fpts in self.normals:
             if visited[idx] == stamp:
                 pts += fpts
-                ongoing_pot += fpts * 0.65 * rem
+                ongoing_pot += fpts * _POWERED_VALUE_WEIGHT * rem
 
         for slot, (idx, bpts, cap) in enumerate(self.batteries):
             if visited[idx] == stamp:
@@ -241,7 +281,9 @@ class _CompiledBoard:
                 pts += bpts
                 # 満充電なら次ターン以降の蓄電分も確定価値として計上
                 guaranteed = min(rem, cap)
-                ongoing_pot += bpts * (guaranteed + 0.55 * max(0, rem - guaranteed))
+                ongoing_pot += bpts * (
+                    guaranteed + _BATTERY_RECHARGE_WEIGHT * max(0, rem - guaranteed)
+                )
             elif new_charge[slot] > 0:
                 new_charge[slot] -= 1
                 pts += bpts
@@ -254,7 +296,7 @@ class _CompiledBoard:
                 if not new_ever[slot] and next_turn <= deadline:
                     pts += bonus
                 new_ever[slot] = 1
-                ongoing_pot += epts * 0.65 * rem
+                ongoing_pot += epts * _POWERED_VALUE_WEIGHT * rem
 
         new_score = total_score + pts
 
@@ -265,11 +307,11 @@ class _CompiledBoard:
             for f_i, (f_idx, f_kind, f_pts, f_slot) in enumerate(self.all_facilities):
                 if visited[f_idx] == stamp:
                     continue
-                if f_kind == 2 and new_charge[f_slot] > 1:
+                if f_kind == _BATTERY_FACILITY and new_charge[f_slot] > 1:
                     continue
 
                 d_table = fac_dists[f_i]
-                best_d = 999
+                best_d = _UNREACHABLE_DISTANCE
                 for b_idx in boundary:
                     d_val = d_table[b_idx]
                     if d_val < best_d:
@@ -277,17 +319,20 @@ class _CompiledBoard:
                 if best_d > rem:
                     continue
 
-                if f_kind == 1:
+                if f_kind == _NORMAL_FACILITY:
                     val = f_pts * (rem - best_d + 1)
-                elif f_kind == 2:
+                elif f_kind == _BATTERY_FACILITY:
                     val = f_pts * min(rem - best_d + 1, 4)
                 else:
                     _, _, deadline, bonus = self.emergencies[f_slot]
                     val = f_pts * (rem - best_d + 1)
                     if not new_ever[f_slot] and next_turn + best_d <= deadline:
-                        val += bonus * 1.4
+                        val += bonus * _REACHABLE_EMERGENCY_BONUS_WEIGHT
 
-                reach_pot += val * (0.42 / (1.0 + 0.65 * best_d))
+                reach_pot += val * (
+                    _REACHABLE_VALUE_WEIGHT
+                    / (1.0 + _REACHABLE_DISTANCE_WEIGHT * best_d)
+                )
 
         eval_score = float(new_score) + ongoing_pot + reach_pot
         return (
@@ -302,13 +347,20 @@ class _CompiledBoard:
 class StrategicBeamSolver(Solver):
     """フロンティア枝刈りと潜在価値評価によるビーム探索ソルバー。"""
 
-    def __init__(self, beam_width: int = 55, time_budget_sec: float = 1.8) -> None:
-        """最大ビーム幅と解答時間予算を設定する。"""
+    def __init__(
+        self, beam_width: int = 55, time_budget_sec: float | None = 1.8
+    ) -> None:
+        """最大ビーム幅と解答時間予算を設定する。予算が None なら幅を固定する。"""
+
+        if beam_width < 1:
+            raise ValueError("beam_width must be positive")
+
         self.beam_width = beam_width
         self.time_budget_sec = time_budget_sec
 
     def solve(self, problem: Problem) -> list[Action]:
         """ポテンシャル評価と状態統合を用いたビーム探索で操作列を返す。"""
+
         started = perf_counter()
         cb = _CompiledBoard(problem)
 
@@ -317,36 +369,16 @@ class StrategicBeamSolver(Solver):
         init_ever = bytes(len(cb.emergencies))
         init_stamp, _ = cb.compute_powered(init_masks)
 
-        # 各層のエントリ: (masks, charge, ever, total_score, eval_score, parent_idx, move)
-        type BeamEntry = tuple[
-            bytes, bytes, bytes, int, float, int, tuple[int, int] | None
-        ]
-        layers: list[list[BeamEntry]] = [
+        layers: list[list[_BeamEntry]] = [
             [(init_masks, init_charge, init_ever, 0, 0.0, -1, None)]
         ]
 
         for turn in range(cb.turn_limit):
-            elapsed = perf_counter() - started
-            rem_turns = cb.turn_limit - turn
-            # 残り時間に応じてビーム幅を動的に調整し、3秒超過を防ぐ
-            rem_budget = self.time_budget_sec - elapsed
-            if rem_budget <= 0.05:
-                active_width = 1
-            elif rem_budget < 0.45:
-                active_width = max(4, min(self.beam_width, 12))
-            else:
-                active_width = max(
-                    8,
-                    min(
-                        self.beam_width,
-                        int(
-                            self.beam_width * (rem_budget / max(0.2, rem_turns * 0.04))
-                        ),
-                    ),
-                )
+            active_width = self._active_width(started, cb.turn_limit - turn)
 
+            # 同じ配線・充電・緊急施設の状態に達した経路は、得点が最も高いものを残す。
             prev_layer = layers[-1][:active_width]
-            candidates: dict[tuple[bytes, bytes, bytes], BeamEntry] = {}
+            candidates: dict[tuple[bytes, bytes, bytes], _BeamEntry] = {}
 
             for parent_idx, (masks, charge, ever, total_score, _, _, _) in enumerate(
                 prev_layer
@@ -386,3 +418,22 @@ class StrategicBeamSolver(Solver):
             idx = entry[5]
         actions.reverse()
         return actions
+
+    def _active_width(self, started: float, remaining_turns: int) -> int:
+        if self.time_budget_sec is None:
+            return self.beam_width
+
+        remaining_budget = self.time_budget_sec - (perf_counter() - started)
+        if remaining_budget <= _GREEDY_BUDGET_SEC:
+            return 1
+        if remaining_budget < _NARROW_BEAM_BUDGET_SEC:
+            return max(
+                _NARROW_BEAM_MIN_WIDTH, min(self.beam_width, _NARROW_BEAM_MAX_WIDTH)
+            )
+
+        reference_budget = max(
+            _MIN_REFERENCE_BUDGET_SEC,
+            remaining_turns * _REFERENCE_BUDGET_PER_TURN_SEC,
+        )
+        scaled_width = int(self.beam_width * (remaining_budget / reference_budget))
+        return max(_ADAPTIVE_BEAM_MIN_WIDTH, min(self.beam_width, scaled_width))

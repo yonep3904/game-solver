@@ -6,6 +6,7 @@ from collections import deque
 from math import log, sqrt
 from random import Random
 from time import perf_counter
+from typing import Final
 
 from game_solver.game import (
     DOWN,
@@ -19,18 +20,53 @@ from game_solver.game import (
     PowerPlant,
     Problem,
     Rotate,
+    Solver,
     Wait,
     Wire,
 )
-from game_solver.game.solver import Solver
 from game_solver.game.wire import WireMask, wire_orientations
 
-_DIRS: tuple[tuple[int, int, WireMask, WireMask], ...] = (
+_DIRECTIONS: Final = (
     (0, -1, UP, DOWN),
     (1, 0, RIGHT, LEFT),
     (0, 1, DOWN, UP),
     (-1, 0, LEFT, RIGHT),
 )
+
+
+# セル番号で参照する配列に格納する施設種別
+_NO_FACILITY: Final = 0
+_NORMAL_FACILITY: Final = 1
+_BATTERY_FACILITY: Final = 2
+_EMERGENCY_FACILITY: Final = 3
+_NO_FACILITY_SLOT: Final = -1
+_UNREACHABLE_DISTANCE: Final = 999
+
+
+# ロールアウト方策の評価係数
+_TARGET_LIMIT: Final = 4
+_BATTERY_LOOKAHEAD: Final = 5
+_EMPTY_BATTERY_WEIGHT: Final = 1.8
+_LOW_BATTERY_WEIGHT: Final = 1.2
+_EMERGENCY_BONUS_WEIGHT: Final = 1.3
+_EMERGENCY_URGENCY_WEIGHT: Final = 1.5
+_TARGET_DISTANCE_WEIGHT: Final = 1.2
+_TARGET_CONNECTION_WEIGHT: Final = 3.0
+_OTHER_CONNECTION_WEIGHT: Final = 2.0
+_PATH_PROGRESS_WEIGHT: Final = 1.4
+_CUT_LOOKAHEAD: Final = 5
+_BATTERY_CUT_LOOKAHEAD: Final = 4
+_CUT_WEIGHT: Final = 0.7
+_MIN_MOVE_GAIN: Final = 0.1
+_BEST_MOVE_CHANCE: Final = 0.72
+_WEIGHTED_MOVE_LIMIT: Final = 3
+
+# ターン内の候補の絞り込みと UCB1 による試行配分
+_EARLY_GAME_REMAINING_TURNS: Final = 18
+_MIN_REMAINING_BUDGET_SEC: Final = 0.002
+_UCB_EXPLORATION_WEIGHT: Final = 0.3
+_UCB_MIN_SCORE_SCALE: Final = 120.0
+_UCB_SCORE_OFFSET: Final = 300
 
 
 class _FastBoard:
@@ -48,10 +84,9 @@ class _FastBoard:
         self.orientations: list[tuple[WireMask, ...]] = [() for _ in range(self.size)]
         self.rotatable_wires: list[int] = []
 
-        # kind: 0=なし, 1=通常, 2=蓄電, 3=緊急
-        self.fac_kind = [0] * self.size
+        self.fac_kind = [_NO_FACILITY] * self.size
         self.fac_points = [0] * self.size
-        self.fac_slot = [-1] * self.size
+        self.fac_slot = [_NO_FACILITY_SLOT] * self.size
 
         self.plants: list[int] = []
         self.normals: list[tuple[int, int]] = []
@@ -62,39 +97,53 @@ class _FastBoard:
             () for _ in range(self.size)
         ]
 
-        bat_map = {pos: i for i, pos in enumerate(problem.battery_positions)}
-        emg_map = {pos: i for i, pos in enumerate(problem.emergency_positions)}
+        battery_slot = {pos: idx for idx, pos in enumerate(problem.battery_positions)}
+        emergency_slot = {
+            pos: idx for idx, pos in enumerate(problem.emergency_positions)
+        }
 
         for y, row in enumerate(problem.board):
             for x, cell in enumerate(row):
                 idx = y * self.width + x
-                if isinstance(cell, PowerPlant):
-                    self.is_plant[idx] = True
-                    self.plants.append(idx)
-                elif isinstance(cell, Wire):
-                    self.is_wire[idx] = True
-                    self.initial_masks[idx] = cell.initial_mask
-                    orients = wire_orientations(cell.initial_mask)
-                    self.orientations[idx] = orients
-                    if len(orients) > 1:
-                        self.rotatable_wires.append(idx)
-                elif isinstance(cell, Facility):
-                    self.fac_kind[idx] = 1
-                    self.fac_points[idx] = cell.points
-                    self.normals.append((idx, cell.points))
-                    self.all_facilities.append((idx, 1, cell.points, -1))
-                elif isinstance(cell, BatteryFacility):
-                    slot = bat_map[(x, y)]
-                    self.fac_kind[idx] = 2
-                    self.fac_points[idx] = cell.points
-                    self.fac_slot[idx] = slot
-                    self.all_facilities.append((idx, 2, cell.points, slot))
-                elif isinstance(cell, EmergencyFacility):
-                    slot = emg_map[(x, y)]
-                    self.fac_kind[idx] = 3
-                    self.fac_points[idx] = cell.points
-                    self.fac_slot[idx] = slot
-                    self.all_facilities.append((idx, 3, cell.points, slot))
+
+                match cell:
+                    case PowerPlant():
+                        self.is_plant[idx] = True
+                        self.plants.append(idx)
+
+                    case Wire(initial_mask=initial_mask):
+                        self.is_wire[idx] = True
+                        self.initial_masks[idx] = initial_mask
+                        orients = wire_orientations(initial_mask)
+                        self.orientations[idx] = orients
+                        if len(orients) > 1:
+                            self.rotatable_wires.append(idx)
+
+                    case Facility(points=points):
+                        self.fac_kind[idx] = _NORMAL_FACILITY
+                        self.fac_points[idx] = points
+                        self.normals.append((idx, points))
+                        self.all_facilities.append(
+                            (idx, _NORMAL_FACILITY, points, _NO_FACILITY_SLOT)
+                        )
+
+                    case BatteryFacility(points=points):
+                        slot = battery_slot[(x, y)]
+                        self.fac_kind[idx] = _BATTERY_FACILITY
+                        self.fac_points[idx] = points
+                        self.fac_slot[idx] = slot
+                        self.all_facilities.append(
+                            (idx, _BATTERY_FACILITY, points, slot)
+                        )
+
+                    case EmergencyFacility(points=points):
+                        slot = emergency_slot[(x, y)]
+                        self.fac_kind[idx] = _EMERGENCY_FACILITY
+                        self.fac_points[idx] = points
+                        self.fac_slot[idx] = slot
+                        self.all_facilities.append(
+                            (idx, _EMERGENCY_FACILITY, points, slot)
+                        )
 
         for x, y in problem.battery_positions:
             bcell = problem.board[y][x]
@@ -113,8 +162,9 @@ class _FastBoard:
                 idx = y * self.width + x
                 if problem.board[y][x] is None:
                     continue
+
                 adj: list[tuple[int, int, int]] = []
-                for dx, dy, outlet, inlet in _DIRS:
+                for dx, dy, outlet, inlet in _DIRECTIONS:
                     nx, ny = x + dx, y + dy
                     if (
                         0 <= nx < self.width
@@ -132,8 +182,8 @@ class _FastBoard:
 
     def _bfs_from_cell(self, target_idx: int) -> list[int]:
         """対象施設から配線網を逆向きに辿った最短ホップ数を求める。"""
-        inf = 999
-        d = [inf] * self.size
+
+        d = [_UNREACHABLE_DISTANCE] * self.size
         d[target_idx] = 0
         q: deque[int] = deque([target_idx])
         while q:
@@ -147,6 +197,7 @@ class _FastBoard:
 
     def compute_powered(self, masks: list[int]) -> tuple[int, list[int]]:
         """全発電所から到達可能なマスを BFS し、(stamp, 未通電隣接を持つ境界セル) を返す。"""
+
         self._stamp += 1
         stamp = self._stamp
         visited = self._visited
@@ -190,6 +241,7 @@ class _FastBoard:
         move: tuple[int, int] | None,
     ) -> tuple[int, int, int, list[int]]:
         """1手適用して (新turn, 新score, stamp, boundary) を返す。"""
+
         if move is not None:
             masks[move[0]] = move[1]
 
@@ -223,6 +275,7 @@ class _FastBoard:
         self, masks: list[int], stamp: int, boundary: list[int]
     ) -> list[tuple[int, int] | None]:
         """通電境界とそれに隣接する未通電配線のみを候補手にする。"""
+
         orientations = self.orientations
         neighbors = self.neighbors
         visited = self._visited
@@ -255,6 +308,7 @@ class _FastBoard:
         boundary: list[int],
     ) -> tuple[int, int] | None:
         """境界セルのみを走査する高速確率的方策で次の1手を選ぶ。"""
+
         visited = self._visited
         neighbors = self.neighbors
         orientations = self.orientations
@@ -266,32 +320,45 @@ class _FastBoard:
         for f_i, (f_idx, f_kind, f_pts, f_slot) in enumerate(self.all_facilities):
             if visited[f_idx] == stamp:
                 continue
-            if f_kind == 1:
+            if f_kind == _NORMAL_FACILITY:
                 val = float(f_pts * rem)
-            elif f_kind == 2:
+            elif f_kind == _BATTERY_FACILITY:
                 if charge[f_slot] > 1:
                     continue
-                val = float(f_pts * min(rem, 5) * (1.8 if charge[f_slot] == 0 else 1.2))
+                val = float(
+                    f_pts
+                    * min(rem, _BATTERY_LOOKAHEAD)
+                    * (
+                        _EMPTY_BATTERY_WEIGHT
+                        if charge[f_slot] == 0
+                        else _LOW_BATTERY_WEIGHT
+                    )
+                )
             else:
                 _, _, deadline, bonus = self.emergencies[f_slot]
                 val = float(f_pts * rem)
                 if not ever[f_slot] and turn + 1 <= deadline:
-                    val += float(bonus) * (1.3 + 1.5 / (1.0 + deadline - turn))
+                    val += float(bonus) * (
+                        _EMERGENCY_BONUS_WEIGHT
+                        + _EMERGENCY_URGENCY_WEIGHT / (1.0 + deadline - turn)
+                    )
 
             d_table = fac_dists[f_i]
-            best_d = 999
+            best_d = _UNREACHABLE_DISTANCE
             for u in boundary:
                 du = d_table[u]
                 if du < best_d:
                     best_d = du
             if best_d <= rem + 1:
-                scored_targets.append((val / (1.0 + 1.2 * best_d), f_i, f_idx))
+                scored_targets.append(
+                    (val / (1.0 + _TARGET_DISTANCE_WEIGHT * best_d), f_i, f_idx)
+                )
 
         if not scored_targets:
             return None
 
         scored_targets.sort(key=lambda t: t[0], reverse=True)
-        top_targets = scored_targets[:4]
+        top_targets = scored_targets[:_TARGET_LIMIT]
 
         # 境界から1手動かせる配線だけを集める
         candidate_wires: dict[int, int] = {}
@@ -333,6 +400,7 @@ class _FastBoard:
             for m in orientations[idx]:
                 if m == cur or not (m & inlet_mask):
                     continue
+
                 gain = 0.0
                 for nidx, outlet, _ in neighbors[idx]:
                     if not (m & outlet):
@@ -342,13 +410,14 @@ class _FastBoard:
                         continue
                     if visited[nidx] == stamp:
                         continue
-                    if self.fac_kind[nidx] != 0:
+
+                    if self.fac_kind[nidx] != _NO_FACILITY:
                         for t_score, _, t_idx in top_targets:
                             if t_idx == nidx:
-                                gain += t_score * 3.0
+                                gain += t_score * _TARGET_CONNECTION_WEIGHT
                                 break
                         else:
-                            gain += self.fac_points[nidx] * 2.0
+                            gain += self.fac_points[nidx] * _OTHER_CONNECTION_WEIGHT
                     elif self.is_wire[nidx]:
                         step_pot = 0.0
                         for t_score, f_i, _ in top_targets:
@@ -357,7 +426,7 @@ class _FastBoard:
                                 and t_score > step_pot
                             ):
                                 step_pot = t_score
-                        gain += step_pot * 1.4
+                        gain += step_pot * _PATH_PROGRESS_WEIGHT
 
                 if is_powered_now:
                     for nidx, outlet, _ in neighbors[idx]:
@@ -367,37 +436,69 @@ class _FastBoard:
                             and visited[nidx] == stamp
                         ):
                             kind = self.fac_kind[nidx]
-                            if kind in (1, 3):
-                                gain -= self.fac_points[nidx] * min(rem, 5) * 0.7
-                            elif kind == 2 and charge[self.fac_slot[nidx]] == 0:
-                                gain -= self.fac_points[nidx] * min(rem, 4) * 0.7
+                            if kind in (_NORMAL_FACILITY, _EMERGENCY_FACILITY):
+                                gain -= (
+                                    self.fac_points[nidx]
+                                    * min(rem, _CUT_LOOKAHEAD)
+                                    * _CUT_WEIGHT
+                                )
+                            elif (
+                                kind == _BATTERY_FACILITY
+                                and charge[self.fac_slot[nidx]] == 0
+                            ):
+                                gain -= (
+                                    self.fac_points[nidx]
+                                    * min(rem, _BATTERY_CUT_LOOKAHEAD)
+                                    * _CUT_WEIGHT
+                                )
 
-                if gain > 0.1:
+                if gain > _MIN_MOVE_GAIN:
                     best_moves.append((gain, (idx, m)))
 
         if not best_moves:
             return None
 
         best_moves.sort(key=lambda item: item[0], reverse=True)
-        if len(best_moves) == 1 or rng.random() < 0.72:
+        if len(best_moves) == 1 or rng.random() < _BEST_MOVE_CHANCE:
             return best_moves[0][1]
-        top = best_moves[: min(3, len(best_moves))]
+        top = best_moves[:_WEIGHTED_MOVE_LIMIT]
         weights = [item[0] for item in top]
+
         return rng.choices([item[1] for item in top], weights=weights, k=1)[0]
 
 
 class RolloutSolver(Solver):
     """フロンティア限定候補手に対し、高速な距離誘導型ロールアウトで評価するソルバー。"""
 
-    def __init__(self, time_budget_sec: float = 1.6, seed: int = 0) -> None:
-        """解答時間予算と乱数シードを設定する。"""
+    def __init__(
+        self,
+        time_budget_sec: float | None = 1.6,
+        seed: int | None = 0,
+        *,
+        early_candidate_limit: int = 10,
+        late_candidate_limit: int = 14,
+        simulations_per_candidate: int = 8,
+    ) -> None:
+        """探索量を設定する。時間予算が None なら試行回数だけで探索を打ち切る。"""
+
+        if early_candidate_limit < 1:
+            raise ValueError("early_candidate_limit must be positive")
+        if late_candidate_limit < 1:
+            raise ValueError("late_candidate_limit must be positive")
+        if simulations_per_candidate < 1:
+            raise ValueError("simulations_per_candidate must be positive")
+
         self.time_budget_sec = time_budget_sec
-        self.seed = seed
+        self.rng = Random(seed)
+
+        self.early_candidate_limit = early_candidate_limit
+        self.late_candidate_limit = late_candidate_limit
+        self.simulations_per_candidate = simulations_per_candidate
 
     def solve(self, problem: Problem) -> list[Action]:
         """各ターンで候補手をロールアウト評価（UCB1 配分）して操作列を返す。"""
+
         started = perf_counter()
-        rng = Random(self.seed)
         fb = _FastBoard(problem)
 
         masks = list(fb.initial_masks)
@@ -409,9 +510,13 @@ class RolloutSolver(Solver):
 
         while turn < fb.turn_limit:
             rem_turns = fb.turn_limit - turn
-            elapsed = perf_counter() - started
-            rem_budget = max(0.002, self.time_budget_sec - elapsed)
-            turn_deadline = perf_counter() + rem_budget / rem_turns
+            turn_deadline = None
+            if self.time_budget_sec is not None:
+                elapsed = perf_counter() - started
+                rem_budget = max(
+                    _MIN_REMAINING_BUDGET_SEC, self.time_budget_sec - elapsed
+                )
+                turn_deadline = perf_counter() + rem_budget / rem_turns
 
             cur_stamp, cur_boundary = fb.compute_powered(masks)
             candidates = fb.frontier_moves(masks, cur_stamp, cur_boundary)
@@ -435,8 +540,12 @@ class RolloutSolver(Solver):
                 t2, s2, st2, b2 = fb.step(m2, c2, e2, turn, score, mv)
                 next_states.append((mv, m2, c2, e2, t2, s2, st2, b2))
 
-            # 序盤は1手あたり候補を上位10〜14手に絞って全候補に複数回ロールアウトが回るようにする
-            max_cands = 10 if rem_turns > 18 else 14
+            # 終局まで長い序盤は、各候補に試行を配分できるよう候補数を抑える。
+            max_cands = (
+                self.early_candidate_limit
+                if rem_turns > _EARLY_GAME_REMAINING_TURNS
+                else self.late_candidate_limit
+            )
             if len(next_states) > max_cands:
                 next_states.sort(key=lambda item: (item[5], len(item[7])), reverse=True)
                 next_states = next_states[:max_cands]
@@ -446,31 +555,42 @@ class RolloutSolver(Solver):
             totals = [0.0] * n_cand
             total_sims = 0
 
+            # 各候補を1回ずつ試し、時間不足の場合も先頭の候補は必ず評価する。
             for idx in range(n_cand):
-                if idx > 0 and perf_counter() >= turn_deadline:
+                if (
+                    idx > 0
+                    and turn_deadline is not None
+                    and perf_counter() >= turn_deadline
+                ):
                     break
                 _, m2, c2, e2, t2, s2, st2, b2 = next_states[idx]
-                val = self._simulate_to_end(fb, rng, m2, c2, e2, t2, s2, st2, b2)
+                val = self._simulate_to_end(fb, m2, c2, e2, t2, s2, st2, b2)
                 counts[idx] += 1
                 totals[idx] += val
                 total_sims += 1
 
-            scale = max(120.0, float(score + 300))
-            while perf_counter() < turn_deadline and total_sims < n_cand * 8:
+            scale = max(_UCB_MIN_SCORE_SCALE, float(score + _UCB_SCORE_OFFSET))
+            # 残りの試行は平均得点が高い候補と、試行が少ない候補に配分する。
+            simulation_limit = n_cand * self.simulations_per_candidate
+            while total_sims < simulation_limit and (
+                turn_deadline is None or perf_counter() < turn_deadline
+            ):
                 log_n = log(total_sims)
                 best_i = 0
-                best_ucb = -1e18
+                best_ucb = float("-inf")
                 for idx in range(n_cand):
                     if counts[idx] == 0:
                         best_i = idx
                         break
                     mean_v = totals[idx] / counts[idx]
-                    ucb = mean_v + 0.3 * scale * sqrt(log_n / counts[idx])
+                    ucb = mean_v + _UCB_EXPLORATION_WEIGHT * scale * sqrt(
+                        log_n / counts[idx]
+                    )
                     if ucb > best_ucb:
                         best_ucb = ucb
                         best_i = idx
                 _, m2, c2, e2, t2, s2, st2, b2 = next_states[best_i]
-                val = self._simulate_to_end(fb, rng, m2, c2, e2, t2, s2, st2, b2)
+                val = self._simulate_to_end(fb, m2, c2, e2, t2, s2, st2, b2)
                 counts[best_i] += 1
                 totals[best_i] += val
                 total_sims += 1
@@ -496,7 +616,6 @@ class RolloutSolver(Solver):
     def _simulate_to_end(
         self,
         fb: _FastBoard,
-        rng: Random,
         masks0: list[int],
         charge0: list[int],
         ever0: list[int],
@@ -506,6 +625,7 @@ class RolloutSolver(Solver):
         boundary0: list[int],
     ) -> float:
         """与えられた状態から終局までプレイアウトして最終得点を返す。"""
+
         masks = list(masks0)
         charge = list(charge0)
         ever = list(ever0)
@@ -515,7 +635,9 @@ class RolloutSolver(Solver):
         boundary = boundary0
 
         while turn < fb.turn_limit:
-            mv = fb.rollout_policy_move(rng, masks, charge, ever, turn, stamp, boundary)
+            mv = fb.rollout_policy_move(
+                self.rng, masks, charge, ever, turn, stamp, boundary
+            )
             turn, score, stamp, boundary = fb.step(masks, charge, ever, turn, score, mv)
 
         return float(score)
