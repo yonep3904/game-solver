@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Grid Restore</title>
+  </head>
+  <body>
+    <div id="startup">
+      <l-cardio color="currentColor" aria-hidden="true"></l-cardio>
+      <p id="status" role="status">Python を読み込んでいます…</p>
+    </div>
+    <script>
+    import { cardio } from "ldrs";
+    import "../scripts/start-game";
+
+    cardio.register();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  margin: 0;
+  background: #080e18;
+  color: #edf4fa;
+  font: 1rem system-ui;
+}
+
+body > canvas {
+  flex: none;
+  margin: auto;
+}
+
+#startup {
+  margin: auto;
+  padding: 1rem;
+  text-align: center;
+}
+
+#status {
+  margin: 0.75rem 0 0;
+  white-space: pre-wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  l-cardio {
+    display: none;
+  }
+}
+</style>

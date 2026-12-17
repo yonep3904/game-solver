@@ -1,0 +1,261 @@
+"""ネイティブ GUI と公式の状態遷移・採点の対応を検証する。"""
+
+import pytest
+
+from game_solver.core import MatchResult
+from game_solver.game import (
+    DOWN,
+    LEFT,
+    RIGHT,
+    UP,
+    BatteryFacility,
+    EmergencyFacility,
+    Facility,
+    Game,
+    GameEngine,
+    PowerPlant,
+    Problem,
+    Rotate,
+    Wait,
+    Wire,
+)
+from game_solver.gui.logic import BoardAnalysis, ManualPlay, PowerChange, SolverReplay
+
+
+def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
+    problem = Problem(
+        (
+            (PowerPlant(), Wire(LEFT | RIGHT), Wire(LEFT | DOWN)),
+            (None, Wire(UP | RIGHT | DOWN | LEFT), Facility(2)),
+        ),
+        turn_limit=2,
+    )
+    play = ManualPlay(problem)
+    initial = play.progress.state
+    assert play.can_rotate_at(1, 0)
+    assert not play.can_rotate_at(1, 1)
+    assert play.score_preview.wait_gain == 2
+    assert play.score_preview.rotation_gain is None
+    with pytest.raises(ValueError, match="No rotation"):
+        play.confirm()
+    play.select(1, 1)
+    assert play.selected_position is None
+    play.select(1, 0)
+    assert play.selected_position == (1, 0)
+    assert play.can_confirm
+    assert play.preview is not None and play.preview.wire_masks[1] == UP | DOWN
+    preview = play.board_view
+    assert preview.is_preview and preview.selected_position == (1, 0)
+    assert preview.power_diff[1][2] == PowerChange.LOST
+    assert preview.wire_mask_at(1, 0) == UP | DOWN
+    assert preview.wire_at(1, 0).mask == LEFT | RIGHT
+    assert preview.wire_at(1, 0).clockwise_degrees == 0
+    assert play.update(0.1) == ()
+    assert 0 < play.board_view.wire_at(1, 0).clockwise_degrees < 90
+    assert play.score_preview.rotation_gain == 0
+    assert play.score_preview.gain_over_wait == -2
+    play.select(1, 0)
+    assert play.selected_position is None
+    for mask in (LEFT | UP, UP | RIGHT, RIGHT | DOWN):
+        play.select(2, 0)
+        assert play.selected_position == (2, 0)
+        assert play.preview is not None and play.preview.wire_masks[2] == mask
+    play.select(1, 0)
+    assert play.selected_position == (1, 0)
+    assert play.can_confirm
+    assert play.preview is not None and play.preview.wire_masks[1] == UP | DOWN
+    play.reset()
+    assert play.preview is None
+    play.select(1, 0)
+    assert play.progress.state == initial
+    assert play.progress.session.history == ()
+    play.wait()
+    play.wait()
+    assert play.progress.state.wire_masks == initial.wire_masks
+    assert play.progress.session.history == ((Wait(), play.progress.state),)
+    effects = play.progress.effects
+    assert effects is not None
+    assert not play.board_view.is_preview
+    (event,) = play.update(2)
+    assert event.award.total == 2
+    assert play.progress.effects is None
+    assert play.update(0) == ()
+    assert play.progress.display_score == 2
+
+
+def test_awards_include_deadline_bonus_and_last_battery_charge() -> None:
+    problem = Problem(
+        (
+            (BatteryFacility(4, 1), EmergencyFacility(3, 1, 6)),
+            (Wire(UP | RIGHT), Wire(LEFT | UP | RIGHT)),
+            (None, PowerPlant()),
+        ),
+        turn_limit=3,
+    )
+    play = ManualPlay(problem)
+    for _ in range(3):
+        play.select(1, 1)
+    play.confirm()
+    effects = play.progress.effects
+    assert effects is not None
+    assert set(effects.arrivals) == {(1, 1), (0, 1), (0, 0), (1, 0)}
+    events = play.update(2)
+    assert {event.award.total for event in events} == {4, 9}
+    assert sum(event.award.total for event in events) == play.progress.state.total_score
+    for _ in range(3):
+        play.select(1, 1)
+    play.confirm()
+    effects = play.progress.effects
+    assert effects is not None
+    play.update(2)
+    for _ in range(2):
+        play.select(1, 1)
+    play.confirm()
+    effects = play.progress.effects
+    assert effects is not None
+    event = effects.point_at(0, 0)
+    assert event is not None
+    assert event.award.battery and event.award.total == 4
+    assert event.award.inflow_mask == 0
+    assert play.progress.state.battery_charge == b"\x00"
+    battery = play.board_view.battery_at(0, 0)
+    assert (battery.before, battery.after) == (1, 0)
+    assert play.update(2) == (event,)
+    assert play.progress.display_score == Game().score(
+        problem, tuple(action for action, _ in play.progress.session.history)
+    )
+
+
+def test_power_flow_keeps_equal_arrivals_from_multiple_plants() -> None:
+    problem = Problem(
+        ((PowerPlant(), Wire(UP | DOWN), PowerPlant()), (None, Facility(1), None)),
+        turn_limit=1,
+    )
+    engine = GameEngine(problem)
+    before = engine.initial_state()
+    after = engine.apply_action(before, Rotate(1, 0, LEFT | RIGHT))
+
+    distances, inflows = BoardAnalysis(engine).power_propagation(before, after)
+
+    assert distances == ((0, 1, 0), (-1, -1, -1))
+    assert inflows == ((0, LEFT | RIGHT, 0), (0, 0, 0))
+
+
+def test_power_flow_tracks_both_sides_of_a_loop_without_backtracking() -> None:
+    problem = Problem(
+        (
+            (PowerPlant(), None),
+            (Wire(LEFT | RIGHT | DOWN), Wire(LEFT | DOWN)),
+            (Wire(UP | RIGHT), Wire(UP | LEFT | DOWN)),
+            (None, Facility(1)),
+        ),
+        turn_limit=1,
+    )
+    engine = GameEngine(problem)
+    before = engine.initial_state()
+    after = engine.apply_action(before, Rotate(0, 1, UP | RIGHT | DOWN))
+
+    distances, inflows = BoardAnalysis(engine).power_propagation(before, after)
+
+    assert distances == ((0, -1), (1, 2), (2, 3), (-1, 4))
+    assert inflows == ((0, 0), (UP, LEFT), (UP, UP | LEFT), (0, UP))
+
+
+def test_turn_effects_draw_two_pulses_for_one_facility_award() -> None:
+    problem = Problem(
+        (
+            (None, PowerPlant(), None),
+            (Wire(RIGHT | DOWN), Wire(LEFT | RIGHT | DOWN), Wire(LEFT | DOWN)),
+            (Wire(UP | RIGHT), Facility(5), Wire(UP | LEFT)),
+        ),
+        turn_limit=1,
+    )
+    play = ManualPlay(problem)
+    # Use a T-junction with upward input and both horizontal outputs.
+    for _ in range(2):
+        play.select(1, 1)
+    play.confirm()
+    effects = play.progress.effects
+    assert effects is not None
+    before = play.progress.session.initial_state
+    after = play.progress.state
+    diff = play.progress.analysis.power_diff(before, after)
+    assert play.board_view.power_diff == diff
+    assert diff[0] == (PowerChange.OFF, PowerChange.KEPT, PowerChange.OFF)
+    assert diff[2][1] == PowerChange.GAINED
+    distances, inflows = play.progress.analysis.power_propagation(before, after)
+    assert distances[0] == (-1, 0, -1)
+    assert distances[2][1] == 4
+    assert inflows[2][1] == LEFT | RIGHT
+    incoming = [pulse for pulse in effects.pulses if pulse.edge[1] == (1, 2)]
+    assert {pulse.edge[0] for pulse in incoming} == {(0, 2), (2, 2)}
+    event = effects.point_at(1, 2)
+    assert event is not None
+    assert event.award.inflow_mask == LEFT | RIGHT
+    assert all(pulse.end == event.at for pulse in incoming)
+    assert event.newly_powered
+    assert effects.shown_points == ()
+    assert play.update(event.at) == (event,)
+    assert play.progress.display_score == 5
+    assert effects.shown_points == (event,)
+    assert not play.update(0)
+    assert play.progress.display_score == 5
+    assert not effects.finished
+    assert not play.update(2)
+    assert effects.finished and play.progress.effects is None
+    assert play.progress.display_score == 5
+
+
+def test_replay_controller_owns_actions_timing_and_retry() -> None:
+    """再生の待ち時間、演出終了後の余り時間、リトライを確認する。"""
+
+    problem = Problem(((PowerPlant(), Wire(UP | DOWN), Facility(5)),), turn_limit=2)
+    actions = (Rotate(1, 0, LEFT | RIGHT), Wait())
+    result = MatchResult(problem, "ok", elapsed_sec=0.12, score=10, actions=actions)
+    play = SolverReplay(result, "solver.py")
+
+    assert play.solver_name == "solver.py"
+    assert play.solver_elapsed_sec == 0.12
+    assert play.board_view.selected_position is None
+    assert play.progress.session.history == ()
+    play.update(0.64)
+    assert play.progress.state.turn == 0
+    play.update(0.02)
+    assert play.progress.state.turn == 1 and not play.board_view.is_preview
+    assert play.progress.effects is not None
+    play.update(0.01)
+    assert play.progress.state.turn == 1
+
+    play.update(play.progress.effects.remaining + 0.10)
+    assert play.progress.effects is None
+    assert play.progress.state.turn == 1
+    play.update(0.06)
+    assert play.progress.state.turn == 1
+    play.update(0.02)
+    assert play.progress.state.turn == 2
+
+    play.update(2)
+    assert play.progress.finished
+    assert tuple(action for action, _ in play.progress.session.history) == actions
+    manual = ManualPlay(problem)
+    manual.select(1, 0)
+    manual.confirm()
+    manual.update(2)
+    manual.wait()
+    manual.update(2)
+    assert manual.progress.finished
+    assert play.progress.session.history == manual.progress.session.history
+    assert play.progress.display_score == manual.progress.display_score == result.score
+    assert play.progress.display_score == Game().score(problem, actions)
+
+    play.restart()
+    assert play.progress.session.problem is result.problem
+    assert (
+        play.progress.session.history == ()
+        and play.progress.effects is None
+        and not play.progress.finished
+    )
+    assert play.solver_elapsed_sec == 0.12
+    play.update(0.66)
+    assert play.progress.state.turn == 1
+    assert play.progress.session.history[0][0] == actions[0]

@@ -7,25 +7,28 @@ setup() {
     pnpm install --frozen-lockfile
 }
 
+build() {
+    pnpm run build
+}
+
 format() {
-    pnpm format
+    pnpm run format
 }
 
 lint() {
-    pnpm lint
-    pnpm exec biome check --formatter-enabled=false --linter-enabled=false .
+    pnpm run lint
 }
 
 typecheck() {
-    pnpm typecheck
+    pnpm run typecheck
 }
 
-build() {
-    pnpm build
+deploy-check() {
+    pnpm run deploy:check
 }
 
 case "${1:-all}" in
-    all) setup; format; lint; typecheck; build ;;
-    setup|format|lint|typecheck|build) "$1" ;;
-    *) echo "Usage: $0 [all|setup|format|lint|typecheck|build]" >&2; exit 2 ;;
+    all) setup; build; format; lint; typecheck; deploy-check ;;
+    setup|build|format|lint|typecheck|deploy-check) "$1" ;;
+    *) echo "Usage: $0 [all|setup|build|format|lint|typecheck|deploy-check]" >&2; exit 2 ;;
 esac

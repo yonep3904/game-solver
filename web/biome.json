@@ -12,6 +12,12 @@
   "formatter": {
     "indentStyle": "space"
   },
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true
+    }
+  },
   "linter": {
     "rules": {
       "preset": "recommended"

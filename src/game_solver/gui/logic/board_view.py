@@ -1,0 +1,82 @@
+"""描画が参照する盤面情報と、手動操作の得点見込み。"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from game_solver.game import State
+from game_solver.game.wire import WireMask
+
+from .board_analysis import PowerDiff
+
+
+@dataclass(frozen=True)
+class WirePose:
+    """配線の基準マスクと、そこから時計回りに回す表示角度。"""
+
+    mask: WireMask
+    clockwise_degrees: float = 0
+
+
+@dataclass(frozen=True)
+class BatteryDisplay:
+    """表示対象の変化前後における蓄電残量。"""
+
+    before: int
+    after: int
+
+
+@dataclass(frozen=True)
+class BoardView:
+    """一フレームの盤面描画に必要な、公式状態と補間済みの表示情報。"""
+
+    power_diff: PowerDiff
+    selected_position: tuple[int, int] | None
+    is_preview: bool
+
+    _before: State
+    _after: State
+    _battery_slots: Mapping[tuple[int, int], int]
+    _rotating_wires: Mapping[tuple[int, int], WirePose]
+
+    def wire_at(self, x: int, y: int) -> WirePose:
+        """盤内の指定マスに描く配線のマスクと角度を返す。"""
+
+        pose = self._rotating_wires.get((x, y))
+        if pose is None:
+            return WirePose(self.wire_mask_at(x, y))
+
+        return pose
+
+    # TODO: 描画側が本当に必要なのか検討
+    def wire_mask_at(self, x: int, y: int) -> WireMask:
+        """盤内の指定マスの、表示対象状態における接続口を返す。"""
+
+        return self._after.wire_masks[y * len(self.power_diff[y]) + x]
+
+    def battery_at(self, x: int, y: int) -> BatteryDisplay:
+        """指定座標の蓄電残量を返す。蓄電施設以外の残量は 0。"""
+
+        slot = self._battery_slots.get((x, y))
+        if slot is None:
+            return BatteryDisplay(0, 0)
+
+        return BatteryDisplay(
+            self._before.battery_charge[slot], self._after.battery_charge[slot]
+        )
+
+
+@dataclass(frozen=True)
+class ScorePreview:
+    """現在の確定状態から待機または選択中の回転で得られる点数。"""
+
+    wait_gain: int
+    rotation_gain: int | None
+
+    @property
+    def gain_over_wait(self) -> int | None:
+        """回転による加点と待機による加点の差を返す。未選択時は None。"""
+
+        if self.rotation_gain is None:
+            return None
+
+        return self.rotation_gain - self.wait_gain
