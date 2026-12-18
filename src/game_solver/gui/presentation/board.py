@@ -294,12 +294,13 @@ class BoardRenderer:
 
                 mask = self.lighting.board.wire_mask_at(nx, ny)
                 if mask & inlet and self.lighting.board.power_diff[ny][nx].is_powered():
+                    wire_light = self.lighting.tile(nx, ny)
                     arcade.draw_line(
                         cx,
                         cy,
                         cx + dx * self.cell_size / 2,
                         cy - dy * self.cell_size / 2,
-                        color,
+                        _mix(_OFF, wire_light.color, wire_light.intensity),
                         _WIRE_WIDTH,
                     )
 
