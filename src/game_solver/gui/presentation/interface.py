@@ -9,7 +9,7 @@ from arcade.gui import UIFlatButton, UIManager, UIOnClickEvent
 # レイアウト座標を固定し、表示時にウィンドウ全体を拡大する
 WIDTH: Final = 1100
 HEIGHT: Final = 730
-WINDOW_SCALE: Final = 1.2
+WINDOW_SCALE: Final = 1.0
 SEED_DISPLAY_LIMIT: Final = 24
 
 MINT: Final = (94, 246, 200)
