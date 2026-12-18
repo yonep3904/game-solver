@@ -66,12 +66,14 @@ _WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 # 発電所・施設の円形アイコンと接続線
 _NODE_RADIUS_RATIO: Final = 0.29
 _NODE_OUTLINE_STROKE: Final = 2
+_FACILITY_RADIUS_RATIO: Final = 0.35
+_FACILITY_OUTLINE_STROKE_RATIO: Final = 0.12
 _NODE_FILL: Final = (13, 25, 39)
 _PLANT_ICON_MIN_SCALE: Final = 3
 _PLANT_ICON_SCALE_DIVISOR: Final = 3
 _PLANT_ICON_POINTS: Final = ((1, 2), (-1, 0), (0, 0), (-1, -2), (2, 0.5), (0, 0.5))
 _FACILITY_FONT_MIN: Final = 9
-_FACILITY_FONT_RATIO: Final = 0.19
+_FACILITY_FONT_RATIO: Final = 0.26
 
 # 蓄電ゲージと緊急施設の目印
 _CHARGE_BAR_GAP: Final = 4
@@ -274,7 +276,15 @@ class BoardRenderer:
         """施設や発電所のアイコン、接続線、補助表示を描く。"""
 
         cx, cy = self.center(x, y)
-        radius = self.cell_size * _NODE_RADIUS_RATIO
+        is_plant = isinstance(cell, PowerPlant)
+        radius = self.cell_size * (
+            _NODE_RADIUS_RATIO if is_plant else _FACILITY_RADIUS_RATIO
+        )
+        stroke = (
+            _NODE_OUTLINE_STROKE
+            if is_plant
+            else min(_WIRE_WIDTH, self.cell_size * _FACILITY_OUTLINE_STROKE_RATIO)
+        )
         color = _mix(_OFF, light.color, light.intensity)
 
         # 通電中の隣接配線に向けてアイコンからマス境界まで接続線を描く
@@ -298,7 +308,7 @@ class BoardRenderer:
 
         # 円形のアイコンに発電所の稲妻または施設の基本点を載せる
         arcade.draw_circle_filled(cx, cy, radius, _NODE_FILL)
-        arcade.draw_circle_outline(cx, cy, radius, color, _NODE_OUTLINE_STROKE)
+        arcade.draw_circle_outline(cx, cy, radius, color, stroke)
 
         if isinstance(cell, PowerPlant):
             t = max(_PLANT_ICON_MIN_SCALE, radius / _PLANT_ICON_SCALE_DIVISOR)
@@ -308,16 +318,9 @@ class BoardRenderer:
             )
             return
 
-        mark = (
-            "!"
-            if isinstance(cell, EmergencyFacility)
-            else "B"
-            if isinstance(cell, BatteryFacility)
-            else ""
-        )
         self.labels.draw(
             f"{x}:{y}",
-            f"{mark}{cell.points}",
+            str(cell.points),
             cx,
             cy,
             max(_FACILITY_FONT_MIN, self.cell_size * _FACILITY_FONT_RATIO),
