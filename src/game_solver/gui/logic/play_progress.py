@@ -21,6 +21,10 @@ class PlayProgress:
             pos: slot for slot, pos in enumerate(problem.battery_positions)
         }
 
+        self._emergency_slots = {
+            pos: slot for slot, pos in enumerate(problem.emergency_positions)
+        }
+
         self.restart()
 
     def restart(self) -> None:
@@ -82,6 +86,7 @@ class PlayProgress:
             before,
             after,
             self._battery_slots,
+            self._emergency_slots,
             {
                 pos: WirePose(rotation.mask, rotation.angle)
                 for pos, rotation in self._rotations.items()

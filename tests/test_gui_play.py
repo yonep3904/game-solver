@@ -126,6 +126,46 @@ def test_awards_include_deadline_bonus_and_last_battery_charge() -> None:
     )
 
 
+@pytest.mark.parametrize("connect_on_deadline", [True, False])
+def test_emergency_display_at_deadline(connect_on_deadline: bool) -> None:
+    problem = Problem(
+        ((PowerPlant(), Wire(UP | DOWN), EmergencyFacility(3, 2, 6)),),
+        turn_limit=4,
+    )
+    play = ManualPlay(problem)
+    initial = play.board_view.emergency_at(2, 0, 2)
+    assert (initial.before, initial.after, initial.awarded) == (2, 2, False)
+    play.wait()
+    play.update(2)
+    assert play.board_view.emergency_at(2, 0, 2).after == 1
+
+    if connect_on_deadline:
+        play.select(1, 0)
+        preview = play.board_view.emergency_at(2, 0, 2)
+        assert (preview.before, preview.after, preview.awarded) == (1, 0, True)
+        play.confirm()
+    else:
+        play.wait()
+
+    transition = play.board_view.emergency_at(2, 0, 2)
+    assert (transition.before, transition.after, transition.awarded) == (
+        1,
+        0,
+        connect_on_deadline,
+    )
+    play.update(2)
+    expired = play.board_view.emergency_at(2, 0, 2)
+    assert (expired.before, expired.after, expired.awarded) == (0, 0, False)
+    if not connect_on_deadline:
+        play.select(1, 0)
+        assert not play.board_view.emergency_at(2, 0, 2).awarded
+        play.confirm()
+        play.update(2)
+        assert play.progress.state.total_score == 3
+    else:
+        assert play.progress.state.total_score == 9
+
+
 def test_power_flow_keeps_equal_arrivals_from_multiple_plants() -> None:
     problem = Problem(
         ((PowerPlant(), Wire(UP | DOWN), PowerPlant()), (None, Facility(1), None)),

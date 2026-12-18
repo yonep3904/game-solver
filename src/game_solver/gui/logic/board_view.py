@@ -26,6 +26,15 @@ class BatteryDisplay:
 
 
 @dataclass(frozen=True)
+class EmergencyDisplay:
+    """ボーナス獲得可能な残りターン数と、この手での獲得有無。"""
+
+    before: int
+    after: int
+    awarded: bool
+
+
+@dataclass(frozen=True)
 class BoardView:
     """一フレームの盤面描画に必要な、公式状態と補間済みの表示情報。"""
 
@@ -36,6 +45,7 @@ class BoardView:
     _before: State
     _after: State
     _battery_slots: Mapping[tuple[int, int], int]
+    _emergency_slots: Mapping[tuple[int, int], int]
     _rotating_wires: Mapping[tuple[int, int], WirePose]
 
     def wire_at(self, x: int, y: int) -> WirePose:
@@ -63,6 +73,28 @@ class BoardView:
         return BatteryDisplay(
             self._before.battery_charge[slot], self._after.battery_charge[slot]
         )
+
+    def emergency_at(self, x: int, y: int, deadline: int) -> EmergencyDisplay:
+        """指定座標のボーナス情報を返す。獲得済み・期限切れの残りは 0。"""
+
+        slot = self._emergency_slots.get((x, y))
+        if slot is None:
+            return EmergencyDisplay(0, 0, False)
+
+        before = self._before
+        after = self._after
+        remaining_before = (
+            0 if before.emergency_ever_powered[slot] else max(0, deadline - before.turn)
+        )
+        remaining_after = (
+            0 if after.emergency_ever_powered[slot] else max(0, deadline - after.turn)
+        )
+        awarded = bool(
+            remaining_before
+            and after.turn <= deadline
+            and after.emergency_ever_powered[slot]
+        )
+        return EmergencyDisplay(remaining_before, remaining_after, awarded)
 
 
 @dataclass(frozen=True)

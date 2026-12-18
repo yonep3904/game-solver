@@ -79,6 +79,11 @@ _CHARGE_SEGMENT_GAP_RATIO: Final = 0.12
 _FACILITY_MARK_OFFSET_RATIO: Final = 0.34
 _FACILITY_MARK_RADIUS_RATIO: Final = 0.05
 _FACILITY_MARK_MAX_RADIUS: Final = 3
+_EMERGENCY_LABEL_X_RATIO: Final = 0.44
+_EMERGENCY_LABEL_Y_RATIO: Final = 0.36
+_EMERGENCY_FONT_MIN: Final = 7
+_EMERGENCY_FONT_RATIO: Final = 0.16
+_EMERGENCY_URGENT_TURNS: Final = 2
 
 
 def _mix(a: RGB, b: RGB, fraction: float) -> RGB:
@@ -328,18 +333,60 @@ class BoardRenderer:
             anchor_x="center",
         )
 
-        # マスの左上に施設の種類を示す点を添える
-        if isinstance(cell, (BatteryFacility, EmergencyFacility)):
-            offset = self.cell_size * _FACILITY_MARK_OFFSET_RATIO
-            arcade.draw_circle_filled(
-                cx - offset,
-                cy + offset,
-                min(
-                    _FACILITY_MARK_MAX_RADIUS,
-                    self.cell_size * _FACILITY_MARK_RADIUS_RATIO,
-                ),
-                STORED_COLOR if isinstance(cell, BatteryFacility) else PINK,
+        if isinstance(cell, BatteryFacility):
+            self._facility_mark(cx, cy, STORED_COLOR)
+        elif isinstance(cell, EmergencyFacility):
+            emergency = self.lighting.board.emergency_at(x, y, cell.deadline)
+            remaining = (
+                emergency.before if self.lighting.board.is_preview else emergency.after
             )
+            if remaining:
+                self._facility_mark(cx, cy, PINK)
+                self._emergency_labels(x, y, remaining, cell.bonus)
+
+    def _facility_mark(self, cx: float, cy: float, color: RGB) -> None:
+        """マスの左上に施設の種類を示す点を添える。"""
+
+        offset = self.cell_size * _FACILITY_MARK_OFFSET_RATIO
+        arcade.draw_circle_filled(
+            cx - offset,
+            cy + offset,
+            min(
+                _FACILITY_MARK_MAX_RADIUS,
+                self.cell_size * _FACILITY_MARK_RADIUS_RATIO,
+            ),
+            color,
+        )
+
+    def _emergency_labels(self, x: int, y: int, remaining: int, bonus: int) -> None:
+        """右上に残りターン数、右下に未獲得のボーナス点を表示する。"""
+
+        cx, cy = self.center(x, y)
+        right = cx + self.cell_size * _EMERGENCY_LABEL_X_RATIO
+        offset = self.cell_size * _EMERGENCY_LABEL_Y_RATIO
+        size = max(_EMERGENCY_FONT_MIN, self.cell_size * _EMERGENCY_FONT_RATIO)
+        self.labels.draw(
+            f"{x}:{y}:deadline",
+            f"◷{remaining}",
+            right,
+            cy + offset,
+            size,
+            STORED_COLOR if remaining <= _EMERGENCY_URGENT_TURNS else PINK,
+            mono=True,
+            bold=True,
+            anchor_x="right",
+        )
+        self.labels.draw(
+            f"{x}:{y}:bonus",
+            f"+{bonus}",
+            right,
+            cy - offset,
+            size,
+            PINK,
+            mono=True,
+            bold=True,
+            anchor_x="right",
+        )
 
     def _battery_ring(
         self,
