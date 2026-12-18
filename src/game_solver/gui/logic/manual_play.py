@@ -96,6 +96,38 @@ class ManualPlay:
             position if position is not None and self.can_rotate_at(*position) else None
         )
 
+    def move_cursor(self, dx: int, dy: int) -> None:
+        """十字キーの方向に操作対象を移動し、未選択時は初期位置を復元する。"""
+
+        if abs(dx) + abs(dy) != 1:
+            raise ValueError("Cursor movement must be a cardinal direction")
+
+        if not self.accepts_input:
+            return
+
+        if self.cursor_position is None:
+            self.set_cursor(self._cursor_origin())
+            return
+
+        position = self.progress.analysis.next_rotatable_position(
+            self.progress.state, self.cursor_position, dx, dy
+        )
+        self.set_cursor(position)
+
+    def _cursor_origin(self) -> tuple[int, int] | None:
+        """プレビュー、直近の回転手、盤面の先頭の順に操作対象の復元位置を求める。"""
+
+        if self.preview_position is not None:
+            return self.preview_position
+
+        # 待機には座標がないため、直近の回転手まで履歴を遡る
+        for action, _ in reversed(self.progress.session.history):
+            if isinstance(action, Rotate):
+                return action.x, action.y
+
+        positions = self.progress.analysis.rotatable_positions(self.progress.state)
+        return positions[0] if positions else None
+
     def reset(self) -> None:
         """候補状態を破棄して確定盤面の表示へ戻す。"""
 

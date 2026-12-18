@@ -66,6 +66,90 @@ def test_cursor_and_preview_are_independent() -> None:
     assert play.board_view.cursor_position is None
 
 
+def test_cursor_movement_skips_unrotatable_cells_and_uses_directional_fallback() -> (
+    None
+):
+    """空白・施設・十字型を飛び越え、直線上に候補がない方向でも移動する。"""
+
+    problem = Problem(
+        (
+            (
+                PowerPlant(),
+                Wire(LEFT | RIGHT),
+                None,
+                Wire(UP | RIGHT | DOWN | LEFT),
+                Facility(2),
+                Wire(LEFT | RIGHT),
+            ),
+            (None, None, None, Wire(UP | DOWN), None, None),
+            (Wire(UP | DOWN), None, None, None, None, None),
+        ),
+        turn_limit=2,
+    )
+    play = ManualPlay(problem)
+    initial = play.progress.state
+
+    play.move_cursor(1, 0)
+    assert play.cursor_position == (1, 0)
+    play.move_cursor(1, 0)
+    assert play.cursor_position == (5, 0)
+    play.move_cursor(1, 0)
+    assert play.cursor_position == (5, 0)
+    play.move_cursor(-1, 0)
+    assert play.cursor_position == (1, 0)
+    play.move_cursor(0, 1)
+    assert play.cursor_position == (0, 2)
+    play.move_cursor(0, -1)
+    assert play.cursor_position == (1, 0)
+    assert play.preview is None and play.progress.state == initial
+    assert not play.progress.session.history
+
+
+def test_cursor_restores_preview_or_last_rotation_after_waiting() -> None:
+    """操作対象を失ってもプレビューや直近の回転手に戻り、待機では位置を失わない。"""
+
+    problem = Problem(
+        ((PowerPlant(), Wire(LEFT | RIGHT), Wire(LEFT | RIGHT), Facility(2)),),
+        turn_limit=4,
+    )
+    play = ManualPlay(problem)
+    _click(play, 2, 0)
+    play.set_cursor(None)
+    play.move_cursor(-1, 0)
+    assert play.cursor_position == (2, 0)
+    play.confirm()
+
+    play.move_cursor(-1, 0)
+    assert play.board_view.cursor_position is None
+    assert play.cursor_position == (2, 0)
+    play.update(2)
+    play.wait()
+    play.update(2)
+    play.set_cursor(None)
+    play.move_cursor(-1, 0)
+    assert play.cursor_position == (2, 0)
+    assert len(play.progress.session.history) == 2
+
+    play.move_cursor(-1, 0)
+    assert play.cursor_position == (1, 0)
+    play.restart()
+    play.move_cursor(-1, 0)
+    assert play.cursor_position == (1, 0)
+
+
+def test_cursor_stays_empty_on_board_without_rotatable_wires() -> None:
+    """回転可能なマスがない場合は、十字キーを押しても何も選択しない。"""
+
+    problem = Problem(
+        ((PowerPlant(), Wire(UP | RIGHT | DOWN | LEFT), Facility(2)),), turn_limit=2
+    )
+    play = ManualPlay(problem)
+    play.move_cursor(1, 0)
+    assert play.cursor_position is None
+    play.cycle_rotation()
+    assert play.preview is None
+
+
 def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
     problem = Problem(
         (

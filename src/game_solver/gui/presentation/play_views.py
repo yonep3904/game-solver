@@ -1,6 +1,7 @@
 """手動プレイとソルバ再生に固有の画面操作と表示。"""
 
 from collections.abc import Callable
+from typing import Final
 
 import arcade
 
@@ -16,6 +17,14 @@ from .sidebar import (
     draw_manual_sidebar,
     draw_replay_sidebar,
 )
+
+# 盤面座標の y 軸は下向きに増える
+_CURSOR_DIRECTIONS: Final = {
+    arcade.key.UP: (0, -1),
+    arcade.key.DOWN: (0, 1),
+    arcade.key.LEFT: (-1, 0),
+    arcade.key.RIGHT: (1, 0),
+}
 
 
 class ManualGameView(GameView[ManualPlay]):
@@ -90,10 +99,12 @@ class ManualGameView(GameView[ManualPlay]):
         self._sync_mode_buttons()
 
     def _on_board_key(self, symbol: int) -> None:
-        """確定、待機、取消のキー操作を処理する。"""
+        """操作対象の移動と確定、待機、取消のキー操作を処理する。"""
 
         if self.play.accepts_input:
-            if symbol == arcade.key.ENTER:
+            if symbol in _CURSOR_DIRECTIONS:
+                self.play.move_cursor(*_CURSOR_DIRECTIONS[symbol])
+            elif symbol == arcade.key.ENTER:
                 self._confirm()
             elif symbol == arcade.key.SPACE:
                 self._wait()
