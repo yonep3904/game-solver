@@ -30,6 +30,7 @@ MONO: Final = ("DejaVu Sans Mono", "Courier New")
 
 type RGB = tuple[int, int, int]
 type RGBA = tuple[int, int, int, int]
+type Shortcut = tuple[str, str, str]  # 識別子、操作名、キー表記
 
 
 _BUTTON_FONT_SIZE: Final = 12
@@ -50,6 +51,7 @@ _SHORTCUT_KEY_HEIGHT: Final = 24
 _SHORTCUT_KEY_CHAR_WIDTH: Final = 9
 _SHORTCUT_KEY_PADDING: Final = 6
 _SHORTCUT_LABEL_GAP: Final = 7
+_SHORTCUT_GROUP_GAP: Final = 16
 
 
 def create_ui_manager() -> UIManager:
@@ -65,6 +67,8 @@ class Labels:
     """文字列のレイアウトを保存し、内容が変わったときだけ更新する。"""
 
     def __init__(self) -> None:
+        """識別子ごとのテキストを保持する空のキャッシュを用意する。"""
+
         self._texts: dict[str, arcade.Text] = {}
 
     def draw(
@@ -79,8 +83,8 @@ class Labels:
         mono: bool = False,
         bold: bool = False,
         anchor_x: Literal["left", "center", "right"] = "left",
-    ) -> None:
-        """識別子ごとにテキストを再利用して描画する。"""
+    ) -> arcade.Text:
+        """識別子ごとにテキストを再利用して描画し、描いたラベルを返す。"""
 
         label = self._texts.get(key)
         if label is None:
@@ -102,26 +106,28 @@ class Labels:
             label.position = x, y
             label.color = color
         label.draw()
+        return label
 
 
 def draw_shortcut(
     labels: Labels, key: str, action: str, binding: str, right: float, y: float
-) -> None:
-    """操作名とキーキャップを一組として右端に揃えて描く。"""
+) -> float:
+    """キーキャップと操作名を右端に揃えて描き、グループの左端を返す。"""
 
-    width = len(binding) * _SHORTCUT_KEY_CHAR_WIDTH + 2 * _SHORTCUT_KEY_PADDING
-    left = right - width
-    cap = arcade.LBWH(left, y - _SHORTCUT_KEY_HEIGHT / 2, width, _SHORTCUT_KEY_HEIGHT)
-
-    labels.draw(
+    # 操作名の実際の文字幅を使ってキーキャップの位置を決める
+    label = labels.draw(
         f"{key}_action",
         action,
-        left - _SHORTCUT_LABEL_GAP,
+        right,
         y,
         _SHORTCUT_ACTION_SIZE,
         MUTED,
         anchor_x="right",
     )
+    width = len(binding) * _SHORTCUT_KEY_CHAR_WIDTH + 2 * _SHORTCUT_KEY_PADDING
+    left = right - label.content_width - _SHORTCUT_LABEL_GAP - width
+    cap = arcade.LBWH(left, y - _SHORTCUT_KEY_HEIGHT / 2, width, _SHORTCUT_KEY_HEIGHT)
+
     arcade.draw_rect_filled(cap, PANEL)
     arcade.draw_rect_outline(cap, FRAME)
     labels.draw(
@@ -135,6 +141,17 @@ def draw_shortcut(
         bold=True,
         anchor_x="center",
     )
+    return left
+
+
+def draw_shortcut_row(
+    labels: Labels, shortcuts: tuple[Shortcut, ...], right: float, y: float
+) -> None:
+    """ショートカットを右から一定間隔で並べ、指定された順序で一列に描く。"""
+
+    for key, action, binding in reversed(shortcuts):
+        left = draw_shortcut(labels, key, action, binding, right, y)
+        right = left - _SHORTCUT_GROUP_GAP
 
 
 def add_button(

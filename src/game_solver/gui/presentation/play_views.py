@@ -7,13 +7,13 @@ import arcade
 
 from ..logic import ManualPlay, SolverReplay
 from .game_view import GameView
-from .interface import add_button
+from .interface import Shortcut, add_button
 from .result import TITLE_BUTTON_AREA, draw_replay_result
 from .sidebar import (
     CONFIRM_AREA,
+    MANUAL_SHORTCUTS,
     RESET_AREA,
     WAIT_AREA,
-    draw_manual_shortcuts,
     draw_manual_sidebar,
     draw_replay_sidebar,
 )
@@ -76,6 +76,11 @@ class ManualGameView(GameView[ManualPlay]):
         """クリックしたマスを操作対象にして回転候補を切り替える。"""
 
         self.play.set_cursor(position)
+        self._cycle_rotation()
+
+    def _cycle_rotation(self) -> None:
+        """操作対象の回転候補を切り替え、手動ボタンの状態を更新する。"""
+
         self.play.cycle_rotation()
         self._sync_mode_buttons()
 
@@ -99,11 +104,13 @@ class ManualGameView(GameView[ManualPlay]):
         self._sync_mode_buttons()
 
     def _on_board_key(self, symbol: int) -> None:
-        """操作対象の移動と確定、待機、取消のキー操作を処理する。"""
+        """操作対象の移動、回転、確定、待機、取消のキー操作を処理する。"""
 
         if self.play.accepts_input:
             if symbol in _CURSOR_DIRECTIONS:
                 self.play.move_cursor(*_CURSOR_DIRECTIONS[symbol])
+            elif symbol == arcade.key.TAB:
+                self._cycle_rotation()
             elif symbol == arcade.key.ENTER:
                 self._confirm()
             elif symbol == arcade.key.SPACE:
@@ -120,8 +127,10 @@ class ManualGameView(GameView[ManualPlay]):
             is_animating=self.play.progress.effects is not None,
         )
 
-        if not self.play.progress.finished:
-            draw_manual_shortcuts(self.labels)
+    def _mode_shortcuts(self) -> tuple[Shortcut, ...]:
+        """プレイ中の手動操作ガイドを返す。"""
+
+        return MANUAL_SHORTCUTS if not self.play.progress.finished else ()
 
     def _on_result_escape(self) -> None:
         """手動プレイのリザルトからタイトルに戻る。"""

@@ -10,7 +10,7 @@ from ..logic import BoardView, PointEvent
 from ..logic.play_progress import PlayProgress
 from .board import BoardRenderer
 from .effects import BoardEffects
-from .interface import MUTED, Labels, add_button, backdrop, create_ui_manager
+from .interface import MUTED, Labels, Shortcut, add_button, backdrop, create_ui_manager
 from .result import RETRY_BUTTON_AREA, draw_result
 from .sidebar import draw_sidebar
 
@@ -18,7 +18,7 @@ from .sidebar import draw_sidebar
 _CHIME_VOLUME: Final = 0.20
 
 # 施設の補足ラベルの座標と文字サイズ
-_DETAIL_LABEL: Final = (53, 22, 11)
+_DETAIL_LABEL: Final = (53, 687, 11)
 
 
 class PlayViewSource(Protocol):
@@ -173,6 +173,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             turn=progress.state.turn,
             limit=progress.problem.turn_limit,
             muted=self.muted,
+            shortcuts=self._mode_shortcuts(),
         )
         self._draw_mode_sidebar()
         self._draw_hover(hover)
@@ -189,7 +190,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         self.ui.draw()
 
     def _draw_hover(self, pos: tuple[int, int] | None) -> None:
-        """カーソル下の施設の得点と特殊条件を画面下部に表示する。"""
+        """カーソル下の施設の得点と特殊条件を画面上部に表示する。"""
 
         if pos is None or self.play.progress.finished:
             return
@@ -226,6 +227,11 @@ class GameView[PlayT: PlayViewSource](arcade.View):
 
     def _on_board_hover(self, position: tuple[int, int] | None) -> None:
         """マウス移動で指された盤面位置を各表示モードに渡す。"""
+
+    def _mode_shortcuts(self) -> tuple[Shortcut, ...]:
+        """表示モード固有のショートカットを返す。"""
+
+        return ()
 
     def _draw_mode_sidebar(self) -> None:
         """モード固有のサイドバー情報を描画する。"""

@@ -13,7 +13,8 @@ from .interface import (
     PANEL,
     SEED_DISPLAY_LIMIT,
     Labels,
-    draw_shortcut,
+    Shortcut,
+    draw_shortcut_row,
 )
 
 # サイドバーの位置と大きさ、ターン数の表示桁数
@@ -48,10 +49,14 @@ _LOWER_HINT_LABEL: Final = (775, 297, 12)
 
 # フッターのキーキャップ右端と共通の縦位置
 _SHORTCUT_Y: Final = 22
-_CONFIRM_SHORTCUT_RIGHT: Final = 700
-_HOLD_SHORTCUT_RIGHT: Final = 815
-_CLEAR_SHORTCUT_RIGHT: Final = 918
-_SOUND_SHORTCUT_RIGHT: Final = 1044
+_SHORTCUT_RIGHT: Final = 1044
+MANUAL_SHORTCUTS: Final[tuple[Shortcut, ...]] = (
+    ("move", "Move", "↑↓←→"),
+    ("rotate", "Rotate", "Tab"),
+    ("confirm", "Confirm", "Enter"),
+    ("hold", "Hold", "Space"),
+    ("clear", "Clear", "Esc"),
+)
 
 # ソルバ再生用のラベル配置
 _SOLVER_LABEL: Final = (775, 395, 15)
@@ -59,7 +64,14 @@ _REPLAY_STATUS_LABEL: Final = (775, 358, 12)
 
 
 def draw_sidebar(
-    labels: Labels, *, seed: int, score: int, turn: int, limit: int, muted: bool
+    labels: Labels,
+    *,
+    seed: int,
+    score: int,
+    turn: int,
+    limit: int,
+    muted: bool,
+    shortcuts: tuple[Shortcut, ...],
 ) -> None:
     """両モードで共通の得点とターン進行を描く。"""
 
@@ -105,7 +117,9 @@ def draw_sidebar(
     )
 
     sound = "Sound off" if muted else "Sound on"
-    draw_shortcut(labels, "sound", sound, "M", _SOUND_SHORTCUT_RIGHT, _SHORTCUT_Y)
+    draw_shortcut_row(
+        labels, (*shortcuts, ("sound", sound, "M")), _SHORTCUT_RIGHT, _SHORTCUT_Y
+    )
 
 
 def draw_manual_sidebar(
@@ -130,20 +144,10 @@ def draw_manual_sidebar(
         draw("status", "Powering the grid…", *_MANUAL_STATUS_LABEL, MINT)
 
     # 操作案内は選択中や確定演出中も同じ位置に表示する
-    draw("help", "Click a wire to preview its rotation.", *_UPPER_HINT_LABEL)
+    draw("help", "Move with the arrow keys or mouse.", *_UPPER_HINT_LABEL)
     draw(
-        "help_cycle", "Click again to cycle through angles.", *_LOWER_HINT_LABEL, MUTED
+        "help_cycle", "Click or press Tab to rotate a wire.", *_LOWER_HINT_LABEL, MUTED
     )
-
-
-def draw_manual_shortcuts(labels: Labels) -> None:
-    """手動操作のショートカットを画面下部に描く。"""
-
-    draw_shortcut(
-        labels, "confirm", "Confirm", "Enter", _CONFIRM_SHORTCUT_RIGHT, _SHORTCUT_Y
-    )
-    draw_shortcut(labels, "hold", "Hold", "Space", _HOLD_SHORTCUT_RIGHT, _SHORTCUT_Y)
-    draw_shortcut(labels, "clear", "Clear", "Esc", _CLEAR_SHORTCUT_RIGHT, _SHORTCUT_Y)
 
 
 def draw_replay_sidebar(labels: Labels, solver_name: str) -> None:

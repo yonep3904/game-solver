@@ -72,6 +72,8 @@ class FacilityAward:
 
     @property
     def total(self) -> int:
+        """基本点とボーナスを合計した加点を返す。"""
+
         return self.points + self.bonus
 
 

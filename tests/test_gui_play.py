@@ -151,6 +151,8 @@ def test_cursor_stays_empty_on_board_without_rotatable_wires() -> None:
 
 
 def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
+    """回転候補の切り替え、取消、待機が確定状態に正しく反映されることを確認する。"""
+
     problem = Problem(
         (
             (PowerPlant(), Wire(LEFT | RIGHT), Wire(LEFT | DOWN)),
@@ -212,6 +214,8 @@ def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
 
 
 def test_awards_include_deadline_bonus_and_last_battery_charge() -> None:
+    """締め切り当日のボーナスと最後の蓄電加点を確認する。"""
+
     problem = Problem(
         (
             (BatteryFacility(4, 1), EmergencyFacility(3, 1, 6)),
@@ -256,6 +260,8 @@ def test_awards_include_deadline_bonus_and_last_battery_charge() -> None:
 
 @pytest.mark.parametrize("connect_on_deadline", [True, False])
 def test_emergency_display_at_deadline(connect_on_deadline: bool) -> None:
+    """締め切り時点の獲得可否と期限切れ後の表示を確認する。"""
+
     problem = Problem(
         ((PowerPlant(), Wire(UP | DOWN), EmergencyFacility(3, 2, 6)),),
         turn_limit=4,
@@ -295,6 +301,8 @@ def test_emergency_display_at_deadline(connect_on_deadline: bool) -> None:
 
 
 def test_emergency_display_preserves_bonus_until_award_animation_ends() -> None:
+    """ボーナスの加点演出が終わるまで緊急表示が残ることを確認する。"""
+
     problem = Problem(
         ((PowerPlant(), Wire(UP | DOWN), EmergencyFacility(3, 3, 6)),),
         turn_limit=4,
@@ -313,6 +321,8 @@ def test_emergency_display_preserves_bonus_until_award_animation_ends() -> None:
     assert event is not None and event.award.bonus == 6
 
     def remaining() -> int:
+        """現在の照明状態が返す緊急施設の残りターン数を取得する。"""
+
         board = play.board_view
         lighting.update(board, play.progress.effects)
         return lighting.emergency_remaining(2, 0, board.emergency_at(2, 0, 3))
@@ -327,6 +337,8 @@ def test_emergency_display_preserves_bonus_until_award_animation_ends() -> None:
 
 
 def test_power_flow_keeps_equal_arrivals_from_multiple_plants() -> None:
+    """複数の発電所から同時に到達する伝搬経路を確認する。"""
+
     problem = Problem(
         ((PowerPlant(), Wire(UP | DOWN), PowerPlant()), (None, Facility(1), None)),
         turn_limit=1,
@@ -342,6 +354,8 @@ def test_power_flow_keeps_equal_arrivals_from_multiple_plants() -> None:
 
 
 def test_power_flow_tracks_both_sides_of_a_loop_without_backtracking() -> None:
+    """ループの両側から伝搬し、逆流が生じないことを確認する。"""
+
     problem = Problem(
         (
             (PowerPlant(), None),
@@ -362,6 +376,8 @@ def test_power_flow_tracks_both_sides_of_a_loop_without_backtracking() -> None:
 
 
 def test_turn_effects_draw_two_pulses_for_one_facility_award() -> None:
+    """一つの施設に二方向から伝搬する光と加点が対応することを確認する。"""
+
     problem = Problem(
         (
             (None, PowerPlant(), None),
