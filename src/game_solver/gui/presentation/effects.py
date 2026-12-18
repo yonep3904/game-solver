@@ -1,5 +1,6 @@
 """流れる光、施設の復旧パーティクル、加点の表示。"""
 
+from dataclasses import dataclass
 from math import cos, sin, tau
 from random import Random
 from typing import Final
@@ -49,6 +50,49 @@ def _award_color(event: PointEvent) -> RGB:
     if event.award.bonus:
         return VIOLET
     return STORED_COLOR if event.award.battery else POWERED_COLOR
+
+
+def _point_alpha(progress: float) -> int:
+    """加点表示の経過割合から文字の不透明度を求める。"""
+
+    return round(_POINT_ALPHA * (1 - progress * progress))
+
+
+@dataclass(frozen=True)
+class ScoreGain:
+    """サイドバーに表示する、同じ色の加点と演出の経過割合。"""
+
+    points: int
+    color: RGB
+    progress: float
+
+    @property
+    def alpha(self) -> int:
+        """施設マスの加点表示と同じ不透明度を返す。"""
+
+        return _point_alpha(self.progress)
+
+
+def score_gains(turn: TurnEffects | None) -> tuple[ScoreGain, ...]:
+    """発生済みの加点を色別にまとめ、表示期間内の加点だけを返す。"""
+
+    if turn is None:
+        return ()
+
+    # 同じ色の加点が続く場合は、文字が重ならないように合計する
+    groups: dict[RGB, tuple[int, float]] = {}
+    for event in turn.shown_points:
+        color = _award_color(event)
+        points, last_at = groups.get(color, (0, event.at))
+        if event.at - last_at >= POINT_LIFETIME:
+            points = 0
+        groups[color] = points + event.award.total, event.at
+
+    return tuple(
+        ScoreGain(points, color, (turn.elapsed - at) / POINT_LIFETIME)
+        for color, (points, at) in groups.items()
+        if turn.elapsed - at < POINT_LIFETIME
+    )
 
 
 class BoardEffects:
@@ -150,7 +194,7 @@ class BoardEffects:
 
             color = _award_color(event)
             x, y = self.board.center(*event.position)
-            alpha = round(_POINT_ALPHA * (1 - progress * progress))
+            alpha = _point_alpha(progress)
 
             # 新規通電やボーナスでは、文字に加えて施設から波紋を広げる
             if event.newly_powered or event.award.bonus:

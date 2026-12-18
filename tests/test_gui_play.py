@@ -19,8 +19,17 @@ from game_solver.game import (
     Wait,
     Wire,
 )
-from game_solver.gui.logic import BoardAnalysis, ManualPlay, PowerChange, SolverReplay
+from game_solver.gui.logic import (
+    BoardAnalysis,
+    FacilityAward,
+    ManualPlay,
+    PowerChange,
+    SolverReplay,
+    TurnEffects,
+)
 from game_solver.gui.logic.turn_effects import POINT_LIFETIME
+from game_solver.gui.presentation.effects import score_gains
+from game_solver.gui.presentation.interface import POWERED_COLOR, STORED_COLOR, VIOLET
 from game_solver.gui.presentation.lighting import Lighting
 
 
@@ -373,6 +382,51 @@ def test_power_flow_tracks_both_sides_of_a_loop_without_backtracking() -> None:
 
     assert distances == ((0, -1), (1, 2), (2, 3), (-1, 4))
     assert inflows == ((0, 0), (UP, LEFT), (UP, UP | LEFT), (0, UP))
+
+
+def test_score_gains_follow_point_events_and_group_by_color() -> None:
+    """スコアの加点を発生時刻と色でまとめ、寿命が過ぎると消えることを確認する。"""
+
+    effects = TurnEffects(
+        ((0, 0, 0, 1, 1),),
+        ((0, 0, 0, 0, 0),),
+        (
+            (
+                FacilityAward(3),
+                FacilityAward(4, battery=True),
+                FacilityAward(2),
+                FacilityAward(5, bonus=7),
+                FacilityAward(8),
+            ),
+        ),
+        0,
+        has_power_loss=False,
+    )
+    first = effects.point_at(0, 0)
+    later = effects.point_at(3, 0)
+    assert first is not None and later is not None
+    assert score_gains(None) == score_gains(effects) == ()
+
+    effects.advance(first.at)
+    assert {gain.color: gain.points for gain in score_gains(effects)} == {
+        POWERED_COLOR: 5,
+        STORED_COLOR: 4,
+    }
+    effects.advance(later.at - first.at)
+    assert {gain.color: gain.points for gain in score_gains(effects)} == {
+        POWERED_COLOR: 13,
+        STORED_COLOR: 4,
+        VIOLET: 12,
+    }
+    effects.advance(POINT_LIFETIME - (later.at - first.at) + 0.01)
+    active = score_gains(effects)
+    assert {gain.color: gain.points for gain in active} == {
+        POWERED_COLOR: 13,
+        VIOLET: 12,
+    }
+    assert all(0 < gain.alpha < 250 for gain in active)
+    effects.advance(POINT_LIFETIME)
+    assert score_gains(effects) == ()
 
 
 def test_turn_effects_draw_two_pulses_for_one_facility_award() -> None:

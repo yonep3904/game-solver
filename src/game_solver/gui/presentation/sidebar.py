@@ -4,7 +4,8 @@ from typing import Final
 
 import arcade
 
-from ..logic import ScorePreview
+from ..logic import ScorePreview, TurnEffects
+from .effects import score_gains
 from .interface import (
     FRAME,
     INK,
@@ -24,6 +25,10 @@ _SIDEBAR_AREA: Final = arcade.LBWH(755, 63, 309, 574)
 # 共通ラベルの座標と文字サイズ
 _SCORE_LABEL: Final = (1008, 575, 48)
 _SCORE_UNIT_LABEL: Final = (1044, 554, 24)
+_SCORE_GAIN_Y: Final = 520
+_SCORE_GAIN_RISE: Final = 7
+_SCORE_GAIN_FONT_SIZE: Final = 16
+_SCORE_GAIN_GAP: Final = 14
 _TURN_LABEL: Final = (775, 497, 14)
 _SEED_LABEL: Final = (775, 444, 12)
 
@@ -68,6 +73,7 @@ def draw_sidebar(
     *,
     seed: int,
     score: int,
+    effects: TurnEffects | None,
     turn: int,
     limit: int,
     muted: bool,
@@ -82,6 +88,7 @@ def draw_sidebar(
 
     draw("score", str(score), *_SCORE_LABEL, INK, bold=True, anchor_x="right")
     draw("score_unit", "pt", *_SCORE_UNIT_LABEL, INK, anchor_x="right")
+    _draw_score_gains(labels, effects)
     draw(
         "turn",
         f"TURN  {turn:0{_TURN_DIGITS}d} / {limit:0{_TURN_DIGITS}d}",
@@ -120,6 +127,25 @@ def draw_sidebar(
     draw_shortcut_row(
         labels, (*shortcuts, ("sound", sound, "M")), _SHORTCUT_RIGHT, _SHORTCUT_Y
     )
+
+
+def _draw_score_gains(labels: Labels, effects: TurnEffects | None) -> None:
+    """スコアの下に加点を並べ、施設と同じ色で上昇・フェードさせる。"""
+
+    right = _SCORE_UNIT_LABEL[0]
+    for gain in reversed(score_gains(effects)):
+        label = labels.draw(
+            f"score_gain:{gain.color}",
+            f"+{gain.points}",
+            right,
+            _SCORE_GAIN_Y + _SCORE_GAIN_RISE * gain.progress,
+            _SCORE_GAIN_FONT_SIZE,
+            (*gain.color, gain.alpha),
+            mono=True,
+            bold=True,
+            anchor_x="right",
+        )
+        right -= label.content_width + _SCORE_GAIN_GAP
 
 
 def draw_manual_sidebar(

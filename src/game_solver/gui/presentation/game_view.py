@@ -170,6 +170,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             self.labels,
             seed=self.seed,
             score=progress.display_score,
+            effects=progress.effects,
             turn=progress.state.turn,
             limit=progress.problem.turn_limit,
             muted=self.muted,
