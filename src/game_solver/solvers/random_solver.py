@@ -12,6 +12,7 @@ class RandomSolver(Solver):
 
     def __init__(self, seed: int | None = None) -> None:
         """合法手の選択に使う乱数生成器を初期化する。"""
+
         self.rng = Random(seed)
 
     def solve(self, problem: Problem) -> list[Action]:
