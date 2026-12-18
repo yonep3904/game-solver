@@ -25,6 +25,7 @@ from game_solver.game import (
 )
 from game_solver.game.wire import WireMask, wire_orientations
 
+# (dx, dy, 現在のセルから出るポート, 隣接セルに入るポート)
 _DIRECTIONS: Final = (
     (0, -1, UP, DOWN),
     (1, 0, RIGHT, LEFT),
@@ -49,14 +50,16 @@ class PathGreedySolver(Solver):
         state = engine.initial_state()
         actions: list[Action] = []
 
-        battery_slot = {pos: idx for idx, pos in enumerate(problem.battery_positions)}
-        emergency_slot = {
-            pos: idx for idx, pos in enumerate(problem.emergency_positions)
+        battery_slots = {
+            position: slot for slot, position in enumerate(problem.battery_positions)
+        }
+        emergency_slots = {
+            position: slot for slot, position in enumerate(problem.emergency_positions)
         }
 
         while not engine.is_terminal(state):
             action = self._choose_action(
-                problem, engine, state, battery_slot, emergency_slot
+                problem, engine, state, battery_slots, emergency_slots
             )
             state = engine.apply_action(state, action)
             actions.append(action)
@@ -68,21 +71,22 @@ class PathGreedySolver(Solver):
         problem: Problem,
         engine: GameEngine,
         state: State,
-        battery_slot: dict[tuple[int, int], int],
-        emergency_slot: dict[tuple[int, int], int],
+        battery_slots: dict[tuple[int, int], int],
+        emergency_slots: dict[tuple[int, int], int],
     ) -> Action:
         """0-1 BFS で全施設への最短手順を求め、期待収益率最大の1手を選ぶ。"""
 
         width, height = problem.width, problem.height
-        rem_turns = problem.turn_limit - state.turn
+        remaining_turns = problem.turn_limit - state.turn
         current_turn = state.turn
-        powered_now = engine.powered_cells(state)
+        powered_cells = engine.powered_cells(state)
 
-        # 状態は配線座標と給電側のポート
-        # 発電所の隣から回転コスト 0 で探索する
-        dist: dict[tuple[int, int, WireMask], int] = {}
-        first_act: dict[tuple[int, int, WireMask], Rotate | None] = {}
-        dq: deque[tuple[int, int, WireMask]] = deque()
+        # 探索状態は (配線の x, 配線の y, 給電側のポート)。
+        # 各状態について最小回転コストと、そこへ至る経路の最初の回転を記録する。
+        # 発電所の隣から回転コスト 0 で探索する。
+        state_costs: dict[tuple[int, int, WireMask], int] = {}
+        first_actions: dict[tuple[int, int, WireMask], Rotate | None] = {}
+        queue: deque[tuple[int, int, WireMask]] = deque()
 
         for y, row in enumerate(problem.board):
             for x, cell in enumerate(row):
@@ -96,20 +100,20 @@ class PathGreedySolver(Solver):
                     if state.wire_masks[ny * width + nx] == 0:
                         continue
 
-                    st = (nx, ny, inlet)
-                    dist[st] = 0
-                    first_act[st] = None
-                    dq.appendleft(st)
+                    search_state = (nx, ny, inlet)
+                    state_costs[search_state] = 0
+                    first_actions[search_state] = None
+                    queue.appendleft(search_state)
 
-        # facility_pos -> (rotations, first_action)
-        fac_paths: dict[tuple[int, int], tuple[int, Rotate | None]] = {}
+        # 施設の座標 -> (復旧までの回転コスト, 経路上の最初の回転操作)
+        facility_paths: dict[tuple[int, int], tuple[int, Rotate | None]] = {}
 
-        while dq:
-            x, y, inlet = dq.popleft()
-            d = dist[(x, y, inlet)]
-            f_act = first_act[(x, y, inlet)]
-            cur_mask = state.wire_masks[y * width + x]
-            orients = wire_orientations(cur_mask)
+        while queue:
+            x, y, inlet = queue.popleft()
+            current_cost = state_costs[(x, y, inlet)]
+            first_action = first_actions[(x, y, inlet)]
+            current_mask = state.wire_masks[y * width + x]
+            orientations = wire_orientations(current_mask)
 
             for dx, dy, outlet, next_inlet in _DIRECTIONS:
                 if outlet == inlet:
@@ -119,82 +123,97 @@ class PathGreedySolver(Solver):
                 if not (0 <= nx < width and 0 <= ny < height):
                     continue
 
-                ncell = problem.board[ny][nx]
-                if isinstance(ncell, (NoneType, PowerPlant)):
+                neighbor = problem.board[ny][nx]
+                if isinstance(neighbor, (NoneType, PowerPlant)):
                     continue
 
                 # 給電側と進行先の両方に開く向きが必要。現状の向きなら回転は不要。
-                needed = inlet | outlet
-                if (cur_mask & needed) == needed:
+                required_ports = inlet | outlet
+                if (current_mask & required_ports) == required_ports:
                     cost = 0
-                    step_act = f_act
+                    next_first_action = first_action
                 else:
                     target_mask = next(
-                        (m for m in orients if (m & needed) == needed), None
+                        (
+                            m
+                            for m in orientations
+                            if (m & required_ports) == required_ports
+                        ),
+                        None,
                     )
                     if target_mask is None:
                         continue
                     cost = 1
-                    step_act = f_act if f_act is not None else Rotate(x, y, target_mask)
+                    next_first_action = (
+                        first_action
+                        if first_action is not None
+                        else Rotate(x, y, target_mask)
+                    )
 
-                nd = d + cost
-                if nd > rem_turns:
+                next_cost = current_cost + cost
+                if next_cost > remaining_turns:
                     continue
 
+                # 回転コスト0の遷移はキューの先頭、コスト1の遷移は末尾に積む。
                 if state.wire_masks[ny * width + nx] != 0:
-                    nst = (nx, ny, next_inlet)
-                    prev = dist.get(nst)
-                    if prev is None or nd < prev:
-                        dist[nst] = nd
-                        first_act[nst] = step_act
+                    next_state = (nx, ny, next_inlet)
+                    previous_cost = state_costs.get(next_state)
+                    if previous_cost is None or next_cost < previous_cost:
+                        state_costs[next_state] = next_cost
+                        first_actions[next_state] = next_first_action
                         if cost == 0:
-                            dq.appendleft(nst)
+                            queue.appendleft(next_state)
                         else:
-                            dq.append(nst)
+                            queue.append(next_state)
                 else:
-                    fpos = (nx, ny)
-                    prev_f = fac_paths.get(fpos)
-                    if prev_f is None or nd < prev_f[0]:
-                        fac_paths[fpos] = (nd, step_act)
+                    facility_position = (nx, ny)
+                    previous_path = facility_paths.get(facility_position)
+                    if previous_path is None or next_cost < previous_path[0]:
+                        facility_paths[facility_position] = (
+                            next_cost,
+                            next_first_action,
+                        )
 
-        # 候補となる最初の1手ごとに最大の期待価値を評価する
+        # 各目標施設の復旧に必要な手数と、復旧後の収益、初手による停電の損失を評価する。
         best_action: Action = Wait()
         best_value = 0.0
         cut_penalty_cache: dict[Rotate, float] = {}
 
-        for (fx, fy), (k, act) in fac_paths.items():
-            if act is None or k == 0 or k > rem_turns:
+        for (fx, fy), (rotation_cost, action) in facility_paths.items():
+            if action is None or rotation_cost == 0 or rotation_cost > remaining_turns:
                 continue
-            if (fx, fy) in powered_now:
+            if (fx, fy) in powered_cells:
                 continue
 
             cell = problem.board[fy][fx]
-            active_turns = rem_turns - k + 1
+            active_turns = remaining_turns - rotation_cost + 1
 
             match cell:
                 case Facility(points=points):
                     gain = float(points * active_turns)
 
                 case BatteryFacility(points=points, capacity=capacity):
-                    slot = battery_slot[(fx, fy)]
-                    charge = state.battery_charge[slot]
-                    # 充電残量が十分なら後回しにし、枯渇寸前（charge <= k）なら再充電を高く評価する
-                    if charge > k:
+                    slot = battery_slots[(fx, fy)]
+                    remaining_charge = state.battery_charge[slot]
+                    # 充電残量が十分なら後回しにし、枯渇寸前（remaining_charge <= rotation_cost）なら再充電を高く評価する
+                    if remaining_charge > rotation_cost:
                         continue
 
                     effective_turns = min(active_turns, capacity + 1)
                     urgency = (
-                        _EMPTY_BATTERY_URGENCY if charge == 0 else _LOW_BATTERY_URGENCY
+                        _EMPTY_BATTERY_URGENCY
+                        if remaining_charge == 0
+                        else _LOW_BATTERY_URGENCY
                     )
                     gain = float(points * effective_turns) * urgency
 
                 case EmergencyFacility(points=points, deadline=deadline, bonus=bonus):
-                    slot = emergency_slot[(fx, fy)]
-                    ever = state.emergency_ever_powered[slot]
+                    slot = emergency_slots[(fx, fy)]
+                    has_been_powered = state.emergency_ever_powered[slot]
                     gain = float(points * active_turns)
-                    arrival_turn = current_turn + k
+                    arrival_turn = current_turn + rotation_cost
 
-                    if not ever and arrival_turn <= deadline:
+                    if not has_been_powered and arrival_turn <= deadline:
                         slack = deadline - arrival_turn
                         # 期限が迫っている緊急施設を強く優先する
                         urgency = 1.0 + _EMERGENCY_URGENCY_WEIGHT / (1.0 + slack)
@@ -204,13 +223,13 @@ class PathGreedySolver(Solver):
                     continue
 
             # 同じ初手で失う通電は、目標施設が違っても一度だけ計算する。
-            if act not in cut_penalty_cache:
-                next_st = engine.apply_action(state, act)
-                next_powered = engine.powered_cells(next_st)
+            if action not in cut_penalty_cache:
+                next_state = engine.apply_action(state, action)
+                next_powered_cells = engine.powered_cells(next_state)
                 lost_per_turn = 0.0
 
-                for px, py in powered_now:
-                    if (px, py) in next_powered:
+                for px, py in powered_cells:
+                    if (px, py) in next_powered_cells:
                         continue
 
                     match problem.board[py][px]:
@@ -219,19 +238,19 @@ class PathGreedySolver(Solver):
 
                         case BatteryFacility(points=points):
                             # 蓄電施設は残量0なら即失点、残量ありなら切替コストは小さい
-                            if state.battery_charge[battery_slot[(px, py)]] == 0:
+                            if state.battery_charge[battery_slots[(px, py)]] == 0:
                                 lost_per_turn += float(points)
                             else:
                                 lost_per_turn += _CHARGED_BATTERY_CUT_WEIGHT * points
 
-                cut_penalty_cache[act] = lost_per_turn
+                cut_penalty_cache[action] = lost_per_turn
 
-            penalty = cut_penalty_cache[act] * max(
+            penalty = cut_penalty_cache[action] * max(
                 1, active_turns // _CUT_PENALTY_TURN_DIVISOR
             )
-            roi = (gain - penalty) / float(k)
-            if roi > best_value:
-                best_value = roi
-                best_action = act
+            expected_return_per_rotation = (gain - penalty) / float(rotation_cost)
+            if expected_return_per_rotation > best_value:
+                best_value = expected_return_per_rotation
+                best_action = action
 
         return best_action

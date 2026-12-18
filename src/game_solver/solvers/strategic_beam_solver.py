@@ -2,44 +2,17 @@
 
 from __future__ import annotations
 
-from collections import deque
 from time import perf_counter
 from typing import Final
 
-from game_solver.game import (
-    DOWN,
-    LEFT,
-    RIGHT,
-    UP,
-    Action,
-    BatteryFacility,
-    EmergencyFacility,
-    Facility,
-    PowerPlant,
-    Problem,
-    Rotate,
-    Solver,
-    Wait,
-    Wire,
+from game_solver.game import Action, Problem, Rotate, Solver, Wait
+from game_solver.solvers._search_board import (
+    BATTERY_FACILITY,
+    NORMAL_FACILITY,
+    UNREACHABLE_DISTANCE,
+    SearchAction,
+    SearchBoard,
 )
-from game_solver.game.wire import WireMask, wire_orientations
-
-_DIRECTIONS: Final = (
-    (0, -1, UP, DOWN),
-    (1, 0, RIGHT, LEFT),
-    (0, 1, DOWN, UP),
-    (-1, 0, LEFT, RIGHT),
-)
-
-
-# セル番号で参照する配列に格納する施設種別
-_NO_FACILITY: Final = 0
-_NORMAL_FACILITY: Final = 1
-_BATTERY_FACILITY: Final = 2
-_EMERGENCY_FACILITY: Final = 3
-_NO_FACILITY_SLOT: Final = -1
-_UNREACHABLE_DISTANCE: Final = 999
-
 
 # 継続通電と未通電施設の見込みを割り引く評価係数
 _POWERED_VALUE_WEIGHT: Final = 0.65
@@ -57,290 +30,173 @@ _ADAPTIVE_BEAM_MIN_WIDTH: Final = 8
 _MIN_REFERENCE_BUDGET_SEC: Final = 0.2
 _REFERENCE_BUDGET_PER_TURN_SEC: Final = 0.04
 
-# (masks, charge, ever, total_score, eval_score, parent_idx, move)
-type _BeamEntry = tuple[bytes, bytes, bytes, int, float, int, tuple[int, int] | None]
+# ビームの各層の探索ノード。bytes を使用して状態をハッシュ可能にする。
+type _BeamEntry = tuple[
+    bytes,  # 配線マスク（セル番号順）
+    bytes,  # 蓄電残量
+    bytes,  # 緊急施設の初回通電記録
+    int,  # 累積得点
+    float,  # 評価値（累積得点と将来価値）
+    int,  # 前の層における親ノードの添字
+    SearchAction,  # 親からこのノードへの操作
+]
+
+# 同じ配線マスク・蓄電残量・緊急施設の初回通電記録を持つ状態を統合する。
+type _StateKey = tuple[bytes, bytes, bytes]
+
+# 1手適用後の (配線マスク, 蓄電残量, 初回通電記録, 累積得点, 評価値)。
+type _EvaluatedState = tuple[bytes, bytes, bytes, int, float]
 
 
-class _CompiledBoard:
-    """ビーム探索の高速展開とポテンシャル評価のための前計算済み盤面。"""
+class _BeamBoard(SearchBoard):
+    """ビーム探索用の候補手列挙と、状態遷移・評価関数。"""
 
-    def __init__(self, problem: Problem) -> None:
-        self.width = problem.width
-        self.height = problem.height
-        self.size = self.width * self.height
-        self.turn_limit = problem.turn_limit
-
-        self.is_plant = [False] * self.size
-        self.is_wire = [False] * self.size
-        self.initial_masks = [0] * self.size
-        self.orientations: list[tuple[WireMask, ...]] = [() for _ in range(self.size)]
-        self.rotatable_wires: list[int] = []
-
-        self.fac_kind = [_NO_FACILITY] * self.size
-        self.fac_points = [0] * self.size
-        self.fac_slot = [_NO_FACILITY_SLOT] * self.size
-
-        self.plants: list[int] = []
-        self.normals: list[tuple[int, int]] = []
-        self.batteries: list[tuple[int, int, int]] = []
-        self.emergencies: list[tuple[int, int, int, int]] = []
-        self.all_facilities: list[tuple[int, int, int, int]] = []
-        self.neighbors: list[tuple[tuple[int, int, int], ...]] = [
-            () for _ in range(self.size)
-        ]
-
-        bat_map = {pos: i for i, pos in enumerate(problem.battery_positions)}
-        emg_map = {pos: i for i, pos in enumerate(problem.emergency_positions)}
-
-        for y, row in enumerate(problem.board):
-            for x, cell in enumerate(row):
-                idx = y * self.width + x
-                match cell:
-                    case PowerPlant():
-                        self.is_plant[idx] = True
-                        self.plants.append(idx)
-                    case Wire(initial_mask=initial_mask):
-                        self.is_wire[idx] = True
-                        self.initial_masks[idx] = initial_mask
-                        orients = wire_orientations(initial_mask)
-                        self.orientations[idx] = orients
-                        if len(orients) > 1:
-                            self.rotatable_wires.append(idx)
-                    case Facility(points=points):
-                        self.fac_kind[idx] = _NORMAL_FACILITY
-                        self.fac_points[idx] = points
-                        self.normals.append((idx, points))
-                        self.all_facilities.append(
-                            (idx, _NORMAL_FACILITY, points, _NO_FACILITY_SLOT)
-                        )
-                    case BatteryFacility(points=points):
-                        slot = bat_map[(x, y)]
-                        self.fac_kind[idx] = _BATTERY_FACILITY
-                        self.fac_points[idx] = points
-                        self.fac_slot[idx] = slot
-                        self.all_facilities.append(
-                            (idx, _BATTERY_FACILITY, points, slot)
-                        )
-                    case EmergencyFacility(points=points):
-                        slot = emg_map[(x, y)]
-                        self.fac_kind[idx] = _EMERGENCY_FACILITY
-                        self.fac_points[idx] = points
-                        self.fac_slot[idx] = slot
-                        self.all_facilities.append(
-                            (idx, _EMERGENCY_FACILITY, points, slot)
-                        )
-
-        for x, y in problem.battery_positions:
-            bcell = problem.board[y][x]
-            assert isinstance(bcell, BatteryFacility)
-            self.batteries.append((y * self.width + x, bcell.points, bcell.capacity))
-
-        for x, y in problem.emergency_positions:
-            ecell = problem.board[y][x]
-            assert isinstance(ecell, EmergencyFacility)
-            self.emergencies.append(
-                (y * self.width + x, ecell.points, ecell.deadline, ecell.bonus)
-            )
-
-        for y in range(self.height):
-            for x in range(self.width):
-                idx = y * self.width + x
-                if problem.board[y][x] is None:
-                    continue
-                adj: list[tuple[int, int, int]] = []
-                for dx, dy, outlet, inlet in _DIRECTIONS:
-                    nx, ny = x + dx, y + dy
-                    if (
-                        0 <= nx < self.width
-                        and 0 <= ny < self.height
-                        and problem.board[ny][nx] is not None
-                    ):
-                        adj.append((ny * self.width + nx, outlet, inlet))
-                self.neighbors[idx] = tuple(adj)
-
-        self.fac_dists: list[list[int]] = [
-            self._bfs_from_cell(f_idx) for f_idx, _, _, _ in self.all_facilities
-        ]
-        self._visited = [0] * self.size
-        self._stamp = 0
-
-    def _bfs_from_cell(self, target_idx: int) -> list[int]:
-        """対象施設から配線網上の最短ホップ数を求める。"""
-
-        d = [_UNREACHABLE_DISTANCE] * self.size
-        d[target_idx] = 0
-        q: deque[int] = deque([target_idx])
-        while q:
-            u = q.popleft()
-            nd = d[u] + 1
-            for v, _, _ in self.neighbors[u]:
-                if self.is_wire[v] and d[v] > nd:
-                    d[v] = nd
-                    q.append(v)
-        return d
-
-    def compute_powered(self, masks: bytes) -> tuple[int, list[int]]:
-        """通電セルに stamp を付け、未通電隣接を持つ成長境界セル一覧を返す。"""
-
-        self._stamp += 1
-        stamp = self._stamp
-        visited = self._visited
-        neighbors = self.neighbors
-
-        stack = list(self.plants)
-        for p in stack:
-            visited[p] = stamp
-
-        boundary: list[int] = []
-        while stack:
-            u = stack.pop()
-            umask = masks[u]
-            u_is_wire = umask != 0
-            has_unpowered_adj = False
-            for v, outlet, inlet in neighbors[u]:
-                if visited[v] == stamp:
-                    continue
-                has_unpowered_adj = True
-                if u_is_wire and not (umask & outlet):
-                    continue
-                vmask = masks[v]
-                if vmask != 0:
-                    if not (vmask & inlet):
-                        continue
-                    stack.append(v)
-                elif not u_is_wire:
-                    continue
-                visited[v] = stamp
-            if has_unpowered_adj:
-                boundary.append(u)
-        return stamp, boundary
-
-    def candidate_moves(self, masks: bytes, stamp: int) -> list[tuple[int, int] | None]:
+    def candidate_actions(
+        self, wire_masks: bytes, power_stamp: int
+    ) -> list[SearchAction]:
         """通電中または通電網に隣接する回転可能配線のみを展開する。"""
 
-        visited = self._visited
+        powered_stamps = self.powered_stamps
         neighbors = self.neighbors
         orientations = self.orientations
-        moves: list[tuple[int, int] | None] = []
+        actions: list[SearchAction] = []
 
-        for idx in self.rotatable_wires:
-            in_frontier = visited[idx] == stamp
+        for cell_index in self.rotatable_wires:
+            in_frontier = powered_stamps[cell_index] == power_stamp
             if not in_frontier:
-                for nidx, _, _ in neighbors[idx]:
-                    if visited[nidx] == stamp and (
-                        self.is_plant[nidx] or self.is_wire[nidx]
+                for neighbor_index, _, _ in neighbors[cell_index]:
+                    if powered_stamps[neighbor_index] == power_stamp and (
+                        self.is_power_plant[neighbor_index]
+                        or self.is_wire[neighbor_index]
                     ):
                         in_frontier = True
                         break
             if not in_frontier:
                 continue
-            cur = masks[idx]
-            for m in orientations[idx]:
-                if m != cur:
-                    moves.append((idx, m))
+            current_mask = wire_masks[cell_index]
+            for orientation in orientations[cell_index]:
+                if orientation != current_mask:
+                    actions.append((cell_index, orientation))
 
-        moves.append(None)
-        return moves
+        actions.append(None)
+        return actions
 
-    def apply_and_eval(
+    def apply_and_evaluate(
         self,
-        masks: bytes,
-        charge: bytes,
-        ever: bytes,
+        wire_masks: bytes,
+        battery_charge: bytes,
+        emergency_ever_powered: bytes,
         turn: int,
         total_score: int,
-        move: tuple[int, int] | None,
-    ) -> tuple[bytes, bytes, bytes, int, float]:
+        action: SearchAction,
+    ) -> _EvaluatedState:
         """1手を適用して次状態とポテンシャル評価値を返す。"""
 
-        if move is None:
-            new_masks = masks
+        # 元の状態を維持するため、変更が必要な配線マスクだけコピーする。
+        if action is None:
+            next_wire_masks = wire_masks
         else:
-            buf = bytearray(masks)
-            buf[move[0]] = move[1]
-            new_masks = bytes(buf)
+            mask_buffer = bytearray(wire_masks)
+            mask_buffer[action[0]] = action[1]
+            next_wire_masks = bytes(mask_buffer)
 
-        stamp, boundary = self.compute_powered(new_masks)
-        visited = self._visited
+        power_stamp, boundary_cells = self.compute_powered(next_wire_masks)
+        powered_stamps = self.powered_stamps
         next_turn = turn + 1
-        rem = self.turn_limit - next_turn
+        remaining_turns = self.turn_limit - next_turn
 
-        new_charge = bytearray(charge)
-        new_ever = bytearray(ever)
-        pts = 0
-        ongoing_pot = 0.0
+        # 将来の継続得点も評価するため、状態遷移と同時に潜在価値を集計する。
+        next_battery_charge = bytearray(battery_charge)
+        next_emergency_ever_powered = bytearray(emergency_ever_powered)
+        turn_points = 0
+        ongoing_potential = 0.0
 
-        for idx, fpts in self.normals:
-            if visited[idx] == stamp:
-                pts += fpts
-                ongoing_pot += fpts * _POWERED_VALUE_WEIGHT * rem
+        for cell_index, points in self.normal_facilities:
+            if powered_stamps[cell_index] == power_stamp:
+                turn_points += points
+                ongoing_potential += points * _POWERED_VALUE_WEIGHT * remaining_turns
 
-        for slot, (idx, bpts, cap) in enumerate(self.batteries):
-            if visited[idx] == stamp:
-                new_charge[slot] = cap
-                pts += bpts
+        for slot, (cell_index, points, capacity) in enumerate(self.battery_facilities):
+            if powered_stamps[cell_index] == power_stamp:
+                next_battery_charge[slot] = capacity
+                turn_points += points
                 # 満充電なら次ターン以降の蓄電分も確定価値として計上
-                guaranteed = min(rem, cap)
-                ongoing_pot += bpts * (
-                    guaranteed + _BATTERY_RECHARGE_WEIGHT * max(0, rem - guaranteed)
+                guaranteed = min(remaining_turns, capacity)
+                ongoing_potential += points * (
+                    guaranteed
+                    + _BATTERY_RECHARGE_WEIGHT * max(0, remaining_turns - guaranteed)
                 )
-            elif new_charge[slot] > 0:
-                new_charge[slot] -= 1
-                pts += bpts
-                guaranteed = min(rem, new_charge[slot])
-                ongoing_pot += bpts * guaranteed
+            elif next_battery_charge[slot] > 0:
+                next_battery_charge[slot] -= 1
+                turn_points += points
+                guaranteed = min(remaining_turns, next_battery_charge[slot])
+                ongoing_potential += points * guaranteed
 
-        for slot, (idx, epts, deadline, bonus) in enumerate(self.emergencies):
-            if visited[idx] == stamp:
-                pts += epts
-                if not new_ever[slot] and next_turn <= deadline:
-                    pts += bonus
-                new_ever[slot] = 1
-                ongoing_pot += epts * _POWERED_VALUE_WEIGHT * rem
+        for slot, (cell_index, points, deadline, bonus) in enumerate(
+            self.emergency_facilities
+        ):
+            if powered_stamps[cell_index] == power_stamp:
+                turn_points += points
+                if not next_emergency_ever_powered[slot] and next_turn <= deadline:
+                    turn_points += bonus
+                next_emergency_ever_powered[slot] = 1
+                ongoing_potential += points * _POWERED_VALUE_WEIGHT * remaining_turns
 
-        new_score = total_score + pts
+        next_total_score = total_score + turn_points
 
         # 成長境界から未通電・要充電施設への近接ポテンシャルを加算
-        reach_pot = 0.0
-        if rem > 0 and boundary:
-            fac_dists = self.fac_dists
-            for f_i, (f_idx, f_kind, f_pts, f_slot) in enumerate(self.all_facilities):
-                if visited[f_idx] == stamp:
+        reachable_potential = 0.0
+        if remaining_turns > 0 and boundary_cells:
+            facility_distances = self.facility_distances
+            for facility_index, (cell_index, kind, points, slot) in enumerate(
+                self.all_facilities
+            ):
+                if powered_stamps[cell_index] == power_stamp:
                     continue
-                if f_kind == _BATTERY_FACILITY and new_charge[f_slot] > 1:
-                    continue
-
-                d_table = fac_dists[f_i]
-                best_d = _UNREACHABLE_DISTANCE
-                for b_idx in boundary:
-                    d_val = d_table[b_idx]
-                    if d_val < best_d:
-                        best_d = d_val
-                if best_d > rem:
+                if kind == BATTERY_FACILITY and next_battery_charge[slot] > 1:
                     continue
 
-                if f_kind == _NORMAL_FACILITY:
-                    val = f_pts * (rem - best_d + 1)
-                elif f_kind == _BATTERY_FACILITY:
-                    val = f_pts * min(rem - best_d + 1, 4)
+                distance_table = facility_distances[facility_index]
+                nearest_distance = UNREACHABLE_DISTANCE
+                for boundary_index in boundary_cells:
+                    distance = distance_table[boundary_index]
+                    if distance < nearest_distance:
+                        nearest_distance = distance
+                if nearest_distance > remaining_turns:
+                    continue
+
+                if kind == NORMAL_FACILITY:
+                    value = points * (remaining_turns - nearest_distance + 1)
+                elif kind == BATTERY_FACILITY:
+                    value = points * min(remaining_turns - nearest_distance + 1, 4)
                 else:
-                    _, _, deadline, bonus = self.emergencies[f_slot]
-                    val = f_pts * (rem - best_d + 1)
-                    if not new_ever[f_slot] and next_turn + best_d <= deadline:
-                        val += bonus * _REACHABLE_EMERGENCY_BONUS_WEIGHT
+                    _, _, deadline, bonus = self.emergency_facilities[slot]
+                    value = points * (remaining_turns - nearest_distance + 1)
+                    if (
+                        not next_emergency_ever_powered[slot]
+                        and next_turn + nearest_distance <= deadline
+                    ):
+                        value += bonus * _REACHABLE_EMERGENCY_BONUS_WEIGHT
 
-                reach_pot += val * (
+                reachable_potential += value * (
                     _REACHABLE_VALUE_WEIGHT
-                    / (1.0 + _REACHABLE_DISTANCE_WEIGHT * best_d)
+                    / (1.0 + _REACHABLE_DISTANCE_WEIGHT * nearest_distance)
                 )
 
-        eval_score = float(new_score) + ongoing_pot + reach_pot
+        # 実得点と潜在価値を合算し、次の層へ残す候補の優先順位を決める。
+        evaluation_score = (
+            float(next_total_score) + ongoing_potential + reachable_potential
+        )
         return (
-            new_masks,
-            charge if new_charge == charge else bytes(new_charge),
-            ever if new_ever == ever else bytes(new_ever),
-            new_score,
-            eval_score,
+            next_wire_masks,
+            battery_charge
+            if next_battery_charge == battery_charge
+            else bytes(next_battery_charge),
+            emergency_ever_powered
+            if next_emergency_ever_powered == emergency_ever_powered
+            else bytes(next_emergency_ever_powered),
+            next_total_score,
+            evaluation_score,
         )
 
 
@@ -362,37 +218,85 @@ class StrategicBeamSolver(Solver):
         """ポテンシャル評価と状態統合を用いたビーム探索で操作列を返す。"""
 
         started = perf_counter()
-        cb = _CompiledBoard(problem)
+        board = _BeamBoard(problem)
 
-        init_masks = bytes(cb.initial_masks)
-        init_charge = bytes(len(cb.batteries))
-        init_ever = bytes(len(cb.emergencies))
-        init_stamp, _ = cb.compute_powered(init_masks)
+        initial_wire_masks = bytes(board.initial_wire_masks)
+        initial_battery_charge = bytes(len(board.battery_facilities))
+        initial_emergency_ever_powered = bytes(len(board.emergency_facilities))
+        initial_power_stamp, _ = board.compute_powered(initial_wire_masks)
 
+        # layers[turn] はそのターンまでに残したビーム。親への参照で操作列を復元する。
         layers: list[list[_BeamEntry]] = [
-            [(init_masks, init_charge, init_ever, 0, 0.0, -1, None)]
+            [
+                (
+                    initial_wire_masks,
+                    initial_battery_charge,
+                    initial_emergency_ever_powered,
+                    0,
+                    0.0,
+                    -1,
+                    None,
+                )
+            ]
         ]
 
-        for turn in range(cb.turn_limit):
-            active_width = self._active_width(started, cb.turn_limit - turn)
+        for turn in range(board.turn_limit):
+            active_width = self._active_width(started, board.turn_limit - turn)
 
             # 同じ配線・充電・緊急施設の状態に達した経路は、得点が最も高いものを残す。
-            prev_layer = layers[-1][:active_width]
-            candidates: dict[tuple[bytes, bytes, bytes], _BeamEntry] = {}
+            previous_layer = layers[-1][:active_width]
+            candidates: dict[_StateKey, _BeamEntry] = {}
 
-            for parent_idx, (masks, charge, ever, total_score, _, _, _) in enumerate(
-                prev_layer
-            ):
-                stamp = init_stamp if turn == 0 else cb.compute_powered(masks)[0]
-                for mv in cb.candidate_moves(masks, stamp):
-                    nm, nc, ne, ns, nev = cb.apply_and_eval(
-                        masks, charge, ever, turn, total_score, mv
+            for parent_index, (
+                wire_masks,
+                battery_charge,
+                emergency_ever_powered,
+                total_score,
+                _,
+                _,
+                _,
+            ) in enumerate(previous_layer):
+                power_stamp = (
+                    initial_power_stamp
+                    if turn == 0
+                    else board.compute_powered(wire_masks)[0]
+                )
+                for action in board.candidate_actions(wire_masks, power_stamp):
+                    (
+                        next_wire_masks,
+                        next_battery_charge,
+                        next_emergency_ever_powered,
+                        next_total_score,
+                        next_evaluation_score,
+                    ) = board.apply_and_evaluate(
+                        wire_masks,
+                        battery_charge,
+                        emergency_ever_powered,
+                        turn,
+                        total_score,
+                        action,
                     )
-                    key = (nm, nc, ne)
+                    key = (
+                        next_wire_masks,
+                        next_battery_charge,
+                        next_emergency_ever_powered,
+                    )
                     existing = candidates.get(key)
-                    if existing is None or (ns, nev) > (existing[3], existing[4]):
-                        candidates[key] = (nm, nc, ne, ns, nev, parent_idx, mv)
+                    if existing is None or (next_total_score, next_evaluation_score) > (
+                        existing[3],
+                        existing[4],
+                    ):
+                        candidates[key] = (
+                            next_wire_masks,
+                            next_battery_charge,
+                            next_emergency_ever_powered,
+                            next_total_score,
+                            next_evaluation_score,
+                            parent_index,
+                            action,
+                        )
 
+            # 評価値、累積得点の順で候補を比較し、次の層の幅を制限する。
             next_layer = sorted(
                 candidates.values(),
                 key=lambda entry: (entry[4], entry[3]),
@@ -402,20 +306,22 @@ class StrategicBeamSolver(Solver):
 
         # 最終層は累積得点（total_score）最大のノードから復元する
         last_layer = layers[-1]
-        best_idx = max(range(len(last_layer)), key=lambda i: last_layer[i][3])
+        best_entry_index = max(range(len(last_layer)), key=lambda i: last_layer[i][3])
         actions: list[Action] = []
-        idx = best_idx
+        entry_index = best_entry_index
         for depth in range(len(layers) - 1, 0, -1):
-            entry = layers[depth][idx]
-            mv = entry[6]
-            if mv is None:
+            entry = layers[depth][entry_index]
+            action = entry[6]
+            if action is None:
                 actions.append(Wait())
             else:
-                cell_idx, orient = mv
+                cell_index, orientation = action
                 actions.append(
-                    Rotate(cell_idx % cb.width, cell_idx // cb.width, orient)
+                    Rotate(
+                        cell_index % board.width, cell_index // board.width, orientation
+                    )
                 )
-            idx = entry[5]
+            entry_index = entry[5]
         actions.reverse()
         return actions
 
