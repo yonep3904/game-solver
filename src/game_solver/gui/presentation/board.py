@@ -30,7 +30,7 @@ from .interface import (
     POWERED_COLOR,
     RGB,
     RGBA,
-    VIOLET,
+    STORED_COLOR,
     Labels,
 )
 from .lighting import Lighting, TileLight
@@ -77,8 +77,9 @@ _FACILITY_FONT_RATIO: Final = 0.26
 # 蓄電ゲージと緊急施設の目印
 _CHARGE_SEGMENT_MAX_GAP: Final = 8
 _CHARGE_SEGMENT_GAP_RATIO: Final = 0.12
-_BONUS_MARK_OFFSET: Final = 0.8
-_BONUS_MARK_RADIUS: Final = 2.5
+_FACILITY_MARK_OFFSET_RATIO: Final = 0.34
+_FACILITY_MARK_RADIUS_RATIO: Final = 0.05
+_FACILITY_MARK_MAX_RADIUS: Final = 3
 
 
 def _mix(a: RGB, b: RGB, fraction: float) -> RGB:
@@ -332,13 +333,17 @@ class BoardRenderer:
             anchor_x="center",
         )
 
-        # 緊急施設には紫の点を添える
-        if isinstance(cell, EmergencyFacility):
+        # マスの左上に施設の種類を示す点を添える
+        if isinstance(cell, (BatteryFacility, EmergencyFacility)):
+            offset = self.cell_size * _FACILITY_MARK_OFFSET_RATIO
             arcade.draw_circle_filled(
-                cx + radius * _BONUS_MARK_OFFSET,
-                cy + radius * _BONUS_MARK_OFFSET,
-                _BONUS_MARK_RADIUS,
-                VIOLET,
+                cx - offset,
+                cy + offset,
+                min(
+                    _FACILITY_MARK_MAX_RADIUS,
+                    self.cell_size * _FACILITY_MARK_RADIUS_RATIO,
+                ),
+                STORED_COLOR if isinstance(cell, BatteryFacility) else PINK,
             )
 
     def _battery_ring(
