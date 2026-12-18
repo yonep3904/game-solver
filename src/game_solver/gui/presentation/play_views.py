@@ -58,7 +58,7 @@ class ManualGameView(GameView[ManualPlay]):
         )
         self._sync_mode_buttons()
 
-    def _on_board_click(self, x: int, y: int) -> None:
+    def _on_board_click(self, x: float, y: float) -> None:
         """盤面のクリックから回転候補を選ぶ。"""
 
         if not self.play.accepts_input:

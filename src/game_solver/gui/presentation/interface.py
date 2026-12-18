@@ -6,8 +6,10 @@ from typing import Final, Literal
 import arcade
 from arcade.gui import UIFlatButton, UIManager, UIOnClickEvent
 
+# レイアウト座標を固定し、表示時にウィンドウ全体を拡大する
 WIDTH: Final = 1100
 HEIGHT: Final = 730
+WINDOW_SCALE: Final = 1.2
 SEED_DISPLAY_LIMIT: Final = 24
 
 MINT: Final = (94, 246, 200)
@@ -48,6 +50,15 @@ _SHORTCUT_KEY_HEIGHT: Final = 24
 _SHORTCUT_KEY_CHAR_WIDTH: Final = 9
 _SHORTCUT_KEY_PADDING: Final = 6
 _SHORTCUT_LABEL_GAP: Final = 7
+
+
+def create_ui_manager() -> UIManager:
+    """画面描画とウィジェットの入力判定に共通の拡大率を設定する。"""
+
+    manager = UIManager()
+    manager.camera.zoom = WINDOW_SCALE
+    manager.camera.bottom_left = (0, 0)
+    return manager
 
 
 class Labels:

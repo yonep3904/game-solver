@@ -6,7 +6,7 @@ from game_solver.core import MatchResult
 from game_solver.game import Action, Problem
 
 from ..logic import SolverReplay
-from .interface import HEIGHT, WIDTH
+from .interface import HEIGHT, WIDTH, WINDOW_SCALE
 from .play_views import SolverReplayView
 from .title_view import TitleView
 
@@ -14,7 +14,12 @@ from .title_view import TitleView
 def _create_window() -> arcade.Window:
     """共通の設定でウィンドウを作る。"""
 
-    return arcade.Window(WIDTH, HEIGHT, "Grid Restore / Arcade", antialiasing=True)
+    return arcade.Window(
+        round(WIDTH * WINDOW_SCALE),
+        round(HEIGHT * WINDOW_SCALE),
+        "Grid Restore / Arcade",
+        antialiasing=True,
+    )
 
 
 def run_game(seed: int | None = None) -> None:

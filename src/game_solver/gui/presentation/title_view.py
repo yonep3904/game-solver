@@ -6,7 +6,6 @@ from typing import Final
 
 import arcade
 from arcade import Sprite, SpriteList
-from arcade.gui import UIManager
 
 from ..logic import BoardSettings, ManualPlay
 from .interface import (
@@ -18,6 +17,7 @@ from .interface import (
     Labels,
     add_button,
     backdrop,
+    create_ui_manager,
     draw_shortcut,
 )
 from .play_views import ManualGameView
@@ -76,7 +76,7 @@ class TitleView(arcade.View):
         self.error = ""
         self.labels = Labels()
         self.elapsed = 0.0
-        self.ui = UIManager()
+        self.ui = create_ui_manager()
 
         add_button(
             self.ui,
@@ -159,6 +159,7 @@ class TitleView(arcade.View):
         """タイトル、seed 欄、動く回路図を描く。"""
 
         self.clear()
+        self.ui.camera.use()
         backdrop()
 
         draw = self.labels.draw

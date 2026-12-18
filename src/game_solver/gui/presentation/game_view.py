@@ -3,7 +3,6 @@
 from typing import Final, Protocol
 
 import arcade
-from arcade.gui import UIManager
 
 from game_solver.game import BatteryFacility, EmergencyFacility, Facility
 
@@ -11,7 +10,7 @@ from ..logic import BoardView, PointEvent
 from ..logic.play_progress import PlayProgress
 from .board import BoardRenderer
 from .effects import BoardEffects
-from .interface import MUTED, Labels, add_button, backdrop
+from .interface import MUTED, Labels, add_button, backdrop, create_ui_manager
 from .result import RETRY_BUTTON_AREA, draw_result
 from .sidebar import draw_sidebar
 
@@ -73,7 +72,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         except (OSError, ValueError):
             self.chime = None
 
-        self.ui = UIManager()
+        self.ui = create_ui_manager()
         self.retry_button = add_button(
             self.ui,
             RETRY_BUTTON_AREA,
@@ -128,13 +127,13 @@ class GameView[PlayT: PlayViewSource](arcade.View):
     def on_mouse_motion(self, x: int, y: int, dx: int, dy: int) -> None:
         """画面上のホバー位置を保持する。"""
 
-        self.mouse = x, y
+        self.mouse = self.ui.adjust_mouse_coordinates(x, y)
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
         """プレイ中の盤面クリックを処理する。"""
 
         if button == arcade.MOUSE_BUTTON_LEFT and not self.play.progress.finished:
-            self._on_board_click(x, y)
+            self._on_board_click(*self.ui.adjust_mouse_coordinates(x, y))
 
     def on_key_press(self, symbol: int, modifiers: int) -> None:
         """共通のキー操作を処理し、プレイ中の操作を各画面へ渡す。"""
@@ -153,6 +152,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         """盤面、情報欄、得点オーバーレイの順に描く。"""
 
         self.clear()
+        self.ui.camera.use()
         backdrop()
 
         # 盤面を描いたあと、伝搬パルスや加点の文字を重ねる
@@ -217,7 +217,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
     def _on_result_escape(self) -> None:
         """リザルトで Escape が押されたときの画面操作を行う。"""
 
-    def _on_board_click(self, x: int, y: int) -> None:
+    def _on_board_click(self, x: float, y: float) -> None:
         """プレイ中のクリックを処理する画面用のフック。"""
 
     def _on_board_key(self, symbol: int) -> None:
