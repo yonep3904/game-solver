@@ -140,6 +140,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "arcade" },
+    { name = "pyglet" },
 ]
 
 [package.dev-dependencies]
@@ -154,7 +155,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "arcade", specifier = ">=3.3.3" }]
+requires-dist = [
+    { name = "arcade", specifier = ">=3.3.3" },
+    { name = "pyglet", specifier = ">=2.1.19" },
+]
 
 [package.metadata.requires-dev]
 dev = [
