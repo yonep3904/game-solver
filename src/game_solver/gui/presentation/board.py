@@ -64,9 +64,8 @@ _WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 
 # 発電所・施設の円形アイコンと接続線
 _NODE_RADIUS_RATIO: Final = 0.29
-_NODE_OUTLINE_STROKE: Final = 2
 _FACILITY_RADIUS_RATIO: Final = 0.35
-_FACILITY_OUTLINE_STROKE_RATIO: Final = 0.12
+_NODE_OUTLINE_STROKE_RATIO: Final = 0.12
 _NODE_FILL: Final = (13, 25, 39)
 _PLANT_ICON_MIN_SCALE: Final = 3
 _PLANT_ICON_SCALE_DIVISOR: Final = 3
@@ -280,11 +279,7 @@ class BoardRenderer:
         radius = self.cell_size * (
             _NODE_RADIUS_RATIO if is_plant else _FACILITY_RADIUS_RATIO
         )
-        stroke = (
-            _NODE_OUTLINE_STROKE
-            if is_plant
-            else min(_WIRE_WIDTH, self.cell_size * _FACILITY_OUTLINE_STROKE_RATIO)
-        )
+        stroke = min(_WIRE_WIDTH, self.cell_size * _NODE_OUTLINE_STROKE_RATIO)
         color = _mix(_OFF, light.color, light.intensity)
 
         # 通電中の隣接配線に向けてアイコンからマス境界まで接続線を描く
