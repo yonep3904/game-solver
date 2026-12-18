@@ -1,4 +1,13 @@
-"""seed から初期盤面を組み立てる。"""
+"""seed から初期盤面を組み立てる。
+
+競技用盤面は次の順に生成する。
+1. ポケット（給電先の切り替えが必要な施設区画）と発電所の位置を決める。
+2. それらを結ぶ幹線と迂回路を作り、支線と施設を追加する。
+3. 接続関係を配線形状に変換して初期の向きを崩し、復旧コストを検査する。
+
+座標集合と接続辺は生成途中のレイアウトを表す。実際のセルは配置が
+決まってから構築する。各試行は同じ乱数生成器を使い、失敗時は次の試行へ進む。
+"""
 
 from __future__ import annotations
 
@@ -21,7 +30,10 @@ from .problem import (
 from .wire import DOWN, LEFT, RIGHT, UP, WireMask, wire_orientations
 
 type Coord = tuple[int, int]
+# 隣接する2座標の無向辺。座標の順序に関係なく同じ接続を表す。
+type _Edge = frozenset[Coord]
 
+# (dx, dy, 現在のセルから出るポート, 隣接セルに入るポート)
 _DIRECTIONS: Final = (
     (0, -1, UP, DOWN),
     (1, 0, RIGHT, LEFT),
@@ -95,50 +107,51 @@ _SIMPLE_EMERGENCY_BONUS: Final = 6
 
 
 @dataclass(frozen=True, slots=True)
-class _PocketSpec:
-    kind: str
-    valve_shape: WireMask
+class _PocketTemplate:
+    """切替配線を原点 (0, 0) とするポケット内の相対座標。"""
+
+    switch_mask: WireMask
     entrances: tuple[Coord, ...]
     facilities: tuple[Coord, ...]
-    halo_empty: tuple[Coord, ...]
+    # 周囲の予約空きマスは、幹線から施設への迂回給電を防ぐ。
+    reserved_empty: tuple[Coord, ...]
 
 
-_POCKET_TEMPLATES: dict[str, _PocketSpec] = {
+_POCKET_TEMPLATES: dict[str, _PocketTemplate] = {
     # 入口から L 字で 2 施設を切り替える 1-of-2 ボトルネック
-    "L_switch": _PocketSpec(
-        kind="L_switch",
-        valve_shape=UP | RIGHT,
+    "L_switch": _PocketTemplate(
+        switch_mask=UP | RIGHT,
         entrances=((-1, 0),),
         facilities=((0, -1), (0, 1)),
-        halo_empty=((1, 0), (-1, -1), (1, -1), (0, -2), (-1, 1), (1, 1), (0, 2)),
+        reserved_empty=((1, 0), (-1, -1), (1, -1), (0, -2), (-1, 1), (1, 1), (0, 2)),
     ),
     # 入口から T 字で 3 施設中 2 施設まで同時通電できる 2-of-3 ボトルネック
-    "T_mux": _PocketSpec(
-        kind="T_mux",
-        valve_shape=UP | RIGHT | DOWN,
+    "T_mux": _PocketTemplate(
+        switch_mask=UP | RIGHT | DOWN,
         entrances=((-1, 0),),
         facilities=((0, -1), (0, 1), (1, 0)),
-        halo_empty=((-1, -1), (1, -1), (0, -2), (-1, 1), (1, 1), (0, 2), (2, 0)),
+        reserved_empty=((-1, -1), (1, -1), (0, -2), (-1, 1), (1, 1), (0, 2), (2, 0)),
     ),
     # 南と西の 2 系統の給電から直線配線で 1 施設を選ぶ両給電ボトルネック
-    "Straight_dual": _PocketSpec(
-        kind="Straight_dual",
-        valve_shape=UP | DOWN,
+    "Straight_dual": _PocketTemplate(
+        switch_mask=UP | DOWN,
         entrances=((0, 1), (-1, 0)),
         facilities=((0, -1), (1, 0)),
-        halo_empty=((-1, -1), (1, -1), (0, -2), (1, 1), (2, 0)),
+        reserved_empty=((-1, -1), (1, -1), (0, -2), (1, 1), (2, 0)),
     ),
 }
 
 
 @dataclass(frozen=True, slots=True)
 class _PlacedPocket:
+    """テンプレートを回転・平行移動した盤面上のポケット。"""
+
     kind: str
-    valve: Coord
-    valve_shape: WireMask
+    switch_position: Coord
+    switch_mask: WireMask
     entrances: tuple[Coord, ...]
     facilities: tuple[Coord, ...]
-    halo_empty: tuple[Coord, ...]
+    reserved_empty: tuple[Coord, ...]
 
 
 def generate_simple_problem(
@@ -195,7 +208,7 @@ def generate_competition_problem(
 def _try_generate_board(
     rng: Random, width: int, height: int, turn_limit: int
 ) -> Problem | None:
-    """1回分のレイアウト試行を行い、全施設が期限内に復旧可能なら Problem を返す。"""
+    """競技用盤面を1回生成し、配置条件と復旧コストの検査に通れば返す。"""
 
     # 1. 排他的ボトルネックポケットを複数配置する
     is_large_board = min(width, height) >= _LARGE_BOARD_MIN_SIZE
@@ -210,13 +223,13 @@ def _try_generate_board(
     if pockets is None:
         return None
 
-    # 予約領域を集計する（ポケット内の施設周辺は配線・発電所を置かない）
-    pocket_valves = {p.valve for p in pockets}
+    # 発電所はポケット全体を避ける。幹線は入口だけを使用できる。
+    pocket_switches = {p.switch_position for p in pockets}
     pocket_facilities = {pos for p in pockets for pos in p.facilities}
     pocket_entrances = {pos for p in pockets for pos in p.entrances}
-    halo_empty = {pos for p in pockets for pos in p.halo_empty}
-    occupied_by_pockets = pocket_valves | pocket_facilities | pocket_entrances
-    blocked_for_main = pocket_valves | pocket_facilities | halo_empty
+    reserved_empty = {pos for p in pockets for pos in p.reserved_empty}
+    occupied_by_pockets = pocket_switches | pocket_facilities | pocket_entrances
+    blocked_for_main = pocket_switches | pocket_facilities | reserved_empty
 
     # 2. 複数の発電所を互いに離して配置する
     plant_count = _LARGE_PLANT_COUNT if is_large_board else _STANDARD_PLANT_COUNT
@@ -225,7 +238,7 @@ def _try_generate_board(
         width,
         height,
         plant_count,
-        occupied_by_pockets | halo_empty,
+        occupied_by_pockets | reserved_empty,
         pocket_entrances,
     )
     if plants is None:
@@ -244,42 +257,29 @@ def _try_generate_board(
     if not main_wires:
         return None
 
-    # 4. 短い支線（スパー）と通常施設（＋任意の独立緊急施設）を配置する
+    # 4. 短い支線を伸ばし、その後に幹線・支線から給電する施設を配置する。
+    # ポケット入口は幹線に含まれるが、新しい施設や支線の配置先には使わない。
+    forbidden = blocked_for_main | plant_set | pocket_entrances
+    _extend_spurs(rng, width, height, main_wires, edges, forbidden)
     normal_facilities, extra_emergencies = _place_main_facilities(
-        rng,
-        width,
-        height,
-        main_wires,
-        edges,
-        blocked_for_main | plant_set | pocket_entrances,
-        pocket_facilities,
+        rng, width, height, main_wires, edges, forbidden
     )
     if len(normal_facilities) < _MIN_NORMAL_FACILITIES:
         return None
 
     # 盤面全体の4象限すべてがバランスよく使われているか検査する
-    all_used = (
+    occupied = (
         main_wires
         | plant_set
-        | pocket_valves
+        | pocket_switches
         | pocket_facilities
         | set(normal_facilities)
         | set(extra_emergencies)
     )
-    mid_x, mid_y = width // 2, height // 2
-    quad_counts = dict.fromkeys(_QUADRANTS, 0)
-    for ux, uy in all_used:
-        quadrant = (int(ux >= mid_x), int(uy >= mid_y))
-        quad_counts[quadrant] += 1
-    min_per_quad = max(
-        _MIN_OCCUPIED_PER_QUADRANT,
-        width * height // _QUADRANT_OCCUPANCY_AREA_DIVISOR,
-    )
-
-    if min(quad_counts.values()) < min_per_quad:
+    if not _has_balanced_occupancy(occupied, width, height):
         return None
 
-    # 5. 各配線マスの必要接続口から形状を確定し、目標マスクと初期スクランブルを作る
+    # 5. 座標と接続辺で表したレイアウトを実際のセルへ変換する。
     board: list[list[Cell]] = [[None] * width for _ in range(height)]
     for px, py in plants:
         board[py][px] = PowerPlant()
@@ -301,19 +301,20 @@ def _try_generate_board(
             rng.randint(*_STANDARD_EMERGENCY_BONUS),
         )
 
-    # 配線セルの必要ポート集計
+    # 幹線に必要な接続口を含む形状を選び、初期の向きだけを崩す。
     facility_positions = (
         set(normal_facilities) | pocket_facilities | set(extra_emergencies)
     )
+    # main_wires の列挙順は初期配線への乱数の割り当てに影響する。
     for pos in main_wires:
-        req = _required_wire_mask(
+        required_mask = _required_wire_mask(
             pos,
             edges,
             plant_set,
             facility_positions,
-            pocket_valves,
+            pocket_switches,
         )
-        shape = _mask_to_shape(rng, req)
+        shape = _mask_to_shape(rng, required_mask)
         if shape is None:
             return None
         board[pos[1]][pos[0]] = Wire(
@@ -321,17 +322,18 @@ def _try_generate_board(
         )
 
     for pocket in pockets:
-        board[pocket.valve[1]][pocket.valve[0]] = Wire(_scrambled_valve(rng, pocket))
+        x, y = pocket.switch_position
+        board[y][x] = Wire(_random_switch_mask(rng, pocket))
 
-    # 6. 0-1 BFS で全施設の最短復旧手数を検証し、緊急施設の期限を設定する
-    dists = _min_rotations_to_cells(board, width, height, plants)
+    # 6. 施設ごとの復旧コストで盤面を検査し、緊急施設の期限を設定する。
+    rotation_costs = _estimate_rotation_costs(board, width, height, plants)
     for pos in facility_positions:
-        dist = dists.get(pos)
+        dist = rotation_costs.get(pos)
         if dist is None or dist > turn_limit:
             return None
 
     for (x, y), facility in emergencies.items():
-        dist = dists[(x, y)]
+        dist = rotation_costs[(x, y)]
         # 期限に一定の余裕を持たせつつ、複数緊急施設間で優先度判断が生じるように設定する
         deadline = min(
             turn_limit,
@@ -349,6 +351,21 @@ def _try_generate_board(
     return Problem(tuple(tuple(row) for row in board), turn_limit)
 
 
+def _has_balanced_occupancy(occupied: set[Coord], width: int, height: int) -> bool:
+    """4象限のいずれにも最低限の占有マスがあるか検査する。"""
+    mid_x, mid_y = width // 2, height // 2
+    quadrant_counts = dict.fromkeys(_QUADRANTS, 0)
+    for x, y in occupied:
+        quadrant = (int(x >= mid_x), int(y >= mid_y))
+        quadrant_counts[quadrant] += 1
+    minimum_per_quadrant = max(
+        _MIN_OCCUPIED_PER_QUADRANT,
+        width * height // _QUADRANT_OCCUPANCY_AREA_DIVISOR,
+    )
+
+    return min(quadrant_counts.values()) >= minimum_per_quadrant
+
+
 def _rotate_local(pos: Coord, rot: int) -> Coord:
     """ローカル座標 (dx, dy) を時計回りに 90*rot 度回転する。"""
     x, y = pos
@@ -356,6 +373,18 @@ def _rotate_local(pos: Coord, rot: int) -> Coord:
         x, y = -y, x
 
     return (x, y)
+
+
+def _transform_offsets(
+    offsets: tuple[Coord, ...], center: Coord, rotation: int
+) -> tuple[Coord, ...]:
+    """相対座標を時計回りに回転し、center を原点とする盤面座標へ変換する。"""
+
+    cx, cy = center
+    return tuple(
+        (cx + dx, cy + dy)
+        for dx, dy in (_rotate_local(offset, rotation) for offset in offsets)
+    )
 
 
 def _rotate_mask(mask: WireMask, rot: int) -> WireMask:
@@ -377,7 +406,7 @@ def _place_pockets(
 
     placed: list[_PlacedPocket] = []
     used_cells: set[Coord] = set()
-    used_halos: set[Coord] = set()
+    reserved_cells: set[Coord] = set()
 
     quadrants = list(_QUADRANTS)
     rng.shuffle(quadrants)
@@ -402,28 +431,25 @@ def _place_pockets(
             rot = rng.randrange(_ROTATIONS_PER_CYCLE)
 
             if any(
-                abs(cx - p.valve[0]) + abs(cy - p.valve[1]) < _POCKET_MIN_SEPARATION
+                abs(cx - p.switch_position[0]) + abs(cy - p.switch_position[1])
+                < _POCKET_MIN_SEPARATION
                 for p in placed
             ):
                 continue
 
-            entrances = tuple(
-                (cx + dx, cy + dy)
-                for dx, dy in (_rotate_local(c, rot) for c in spec.entrances)
-            )
-            facilities = tuple(
-                (cx + dx, cy + dy)
-                for dx, dy in (_rotate_local(c, rot) for c in spec.facilities)
-            )
-            raw_halo = tuple(
-                (cx + dx, cy + dy)
-                for dx, dy in (_rotate_local(c, rot) for c in spec.halo_empty)
-            )
-            halo_in = tuple(
-                (hx, hy) for hx, hy in raw_halo if 0 <= hx < width and 0 <= hy < height
+            # テンプレートを回転し、切替配線の候補座標を基準に平行移動する。
+            center = (cx, cy)
+            entrances = _transform_offsets(spec.entrances, center, rot)
+            facilities = _transform_offsets(spec.facilities, center, rot)
+            transformed_empty = _transform_offsets(spec.reserved_empty, center, rot)
+            # 盤面外の予約空きマスは実際には使用されないので切り捨てる。
+            reserved_empty = tuple(
+                (hx, hy)
+                for hx, hy in transformed_empty
+                if 0 <= hx < width and 0 <= hy < height
             )
 
-            core = {(cx, cy), *entrances, *facilities}
+            pocket_cells = {(cx, cy), *entrances, *facilities}
             # 入口はメイン盤面に接続しやすいよう外周1マス内側までに留める
             if any(
                 not (1 <= ex < width - 1 and 1 <= ey < height - 1)
@@ -432,23 +458,25 @@ def _place_pockets(
                 continue
             if any(not (0 <= fx < width and 0 <= fy < height) for fx, fy in facilities):
                 continue
-            if core & (used_cells | used_halos):
+            # ポケット本体と他のポケットの予約空きマスは重ねない。
+            # 予約空きマス同士は共有できる。
+            if pocket_cells & (used_cells | reserved_cells):
                 continue
-            if set(halo_in) & used_cells:
+            if set(reserved_empty) & used_cells:
                 continue
 
             placed.append(
                 _PlacedPocket(
                     kind=kind,
-                    valve=(cx, cy),
-                    valve_shape=_rotate_mask(spec.valve_shape, rot),
+                    switch_position=(cx, cy),
+                    switch_mask=_rotate_mask(spec.switch_mask, rot),
                     entrances=entrances,
                     facilities=facilities,
-                    halo_empty=halo_in,
+                    reserved_empty=reserved_empty,
                 )
             )
-            used_cells |= core
-            used_halos |= set(halo_in)
+            used_cells |= pocket_cells
+            reserved_cells |= set(reserved_empty)
             break
         else:
             return None
@@ -523,6 +551,7 @@ def _place_plants(
     if len(plants) == count:
         return plants
 
+    # 象限ごとの配置に失敗した場合は、全候補から距離条件を段階的に緩めて選び直す。
     rng.shuffle(candidates)
     for min_dist in _PLANT_FALLBACK_SEPARATIONS:
         plants = []
@@ -543,12 +572,12 @@ def _build_main_network(
     plants: list[Coord],
     pockets: list[_PlacedPocket],
     blocked: set[Coord],
-) -> tuple[set[Coord], set[frozenset[Coord]]]:
+) -> tuple[set[Coord], set[_Edge]]:
     """発電所とポケット入口を結ぶ木構造を作り、さらにループ候補の辺を追加する。"""
 
     entrances = [e for p in pockets for e in p.entrances]
     main_wires: set[Coord] = set(entrances)
-    edges: set[frozenset[Coord]] = set()
+    edges: set[_Edge] = set()
     connected_nodes: set[Coord] = {plants[0]}
 
     # 各ターミナル（残りの発電所・全ポケット入口）を既存網に接続する
@@ -558,15 +587,16 @@ def _build_main_network(
     for target in targets:
         if target in connected_nodes:
             continue
+        # 発電所への経路では、未接続の入口も通行禁止にする。
+        # 入口への経路では、ほかの入口を途中の配線として通ることも許す。
+        path_blocked = blocked if target in main_wires else blocked | main_wires
         path = _random_bfs_path(
             rng,
             width,
             height,
             starts=connected_nodes,
             target=target,
-            blocked=blocked,
-            existing_wires=main_wires,
-            allow_target_wire=target in main_wires,
+            blocked=path_blocked,
         )
         if path is None:
             return set(), set()
@@ -579,8 +609,32 @@ def _build_main_network(
             if b not in plants:
                 main_wires.add(b)
 
-    # 既存網の離れた2点間にループ（迂回路）を追加して複数ルートを作る
-    # 特に空白が多い領域側へ回るループ・外周寄りループも作りやすくする
+    _add_network_loops(
+        rng, width, height, plants, entrances, blocked, main_wires, edges
+    )
+
+    # すべてのポケット入口が少なくとも1本の接続辺を持つことを確認する。
+    for entrance in entrances:
+        if not any(entrance in edge for edge in edges):
+            return set(), set()
+
+    return main_wires, edges
+
+
+def _add_network_loops(
+    rng: Random,
+    width: int,
+    height: int,
+    plants: list[Coord],
+    entrances: list[Coord],
+    blocked: set[Coord],
+    main_wires: set[Coord],
+    edges: set[_Edge],
+) -> None:
+    """既存網の配線間に迂回路を追加し、配線集合と接続辺を更新する。"""
+
+    # ポケット入口を端点候補から除き、追加済みの迂回路の途中も次の端点には使わない。
+    # 端点間の距離と迂回路の長さに上下限を設け、局所的すぎる経路や長すぎる経路を避ける。
     wire_list = sorted(main_wires - set(entrances))
     rng.shuffle(wire_list)
     min_endpoint_distance, max_endpoint_distance = _LOOP_ENDPOINT_DISTANCE
@@ -597,12 +651,12 @@ def _build_main_network(
                 continue
             if frozenset((start, goal)) in edges:
                 continue
-            loop_path = _loop_bfs_path(
+            loop_path = _random_bfs_path(
                 rng,
                 width,
                 height,
-                start=start,
-                goal=goal,
+                starts={start},
+                target=goal,
                 blocked=blocked | (main_wires - {start, goal}),
             )
             if (
@@ -618,13 +672,6 @@ def _build_main_network(
                 loops_added += 1
                 break
 
-    # ポケット入口の配線自身は、メイン網の1本以上に接続されていることを保証する
-    for ent in entrances:
-        if not any(ent in edge for edge in edges):
-            return set(), set()
-
-    return main_wires, edges
-
 
 def _random_bfs_path(
     rng: Random,
@@ -633,13 +680,16 @@ def _random_bfs_path(
     starts: set[Coord],
     target: Coord,
     blocked: set[Coord],
-    existing_wires: set[Coord],
-    *,
-    allow_target_wire: bool,
 ) -> list[Coord] | None:
-    """既設配線や障害物を避けつつランダムタイブレーク付き最短経路を求める。"""
+    """複数の始点から目標までの最短経路を求める。
 
+    始点と目標は通行禁止集合に含まれていてもよい。
+    同じ長さの経路が複数ある場合、隣接マスを探索する順序で選ばれる。
+    """
+
+    # 同じ seed での再現性のため、複数の始点は座標順にキューへ入れる。
     queue: deque[Coord] = deque(sorted(starts))
+    # parent は訪問済み判定と、目標から始点へ経路を復元するために使う。
     parent: dict[Coord, Coord | None] = dict.fromkeys(starts, None)
 
     while queue:
@@ -662,79 +712,40 @@ def _random_bfs_path(
                 continue
             if nxt in blocked and nxt != target:
                 continue
-            # 既設の別入口や配線を不用意に横切りすぎないよう、目標以外は未占有マスを優先
-            if nxt != target and nxt in existing_wires and not allow_target_wire:
-                continue
             parent[nxt] = cur
             queue.append(nxt)
 
     return None
 
 
-def _loop_bfs_path(
-    rng: Random,
-    width: int,
-    height: int,
-    start: Coord,
-    goal: Coord,
-    blocked: set[Coord],
-) -> list[Coord] | None:
-    """既存配線を通らずに2点を結ぶ迂回路を探す。"""
-
-    queue: deque[Coord] = deque([start])
-    parent: dict[Coord, Coord | None] = {start: None}
-
-    while queue:
-        cur = queue.popleft()
-        if cur == goal:
-            path: list[Coord] = []
-            node: Coord | None = cur
-            while node is not None:
-                path.append(node)
-                node = parent[node]
-            path.reverse()
-            return path
-
-        cx, cy = cur
-        neighbors = [(cx + dx, cy + dy) for dx, dy, _, _ in _DIRECTIONS]
-        rng.shuffle(neighbors)
-        for nx, ny in neighbors:
-            nxt = (nx, ny)
-            if not (0 <= nx < width and 0 <= ny < height) or nxt in parent:
-                continue
-            if nxt in blocked and nxt != goal:
-                continue
-            parent[nxt] = cur
-            queue.append(nxt)
-
-    return None
-
-
-def _place_main_facilities(
+def _extend_spurs(
     rng: Random,
     width: int,
     height: int,
     main_wires: set[Coord],
-    edges: set[frozenset[Coord]],
+    edges: set[_Edge],
     forbidden: set[Coord],
-    pocket_facilities: set[Coord],
-) -> tuple[dict[Coord, int], list[Coord]]:
-    """疎な領域を優先しつつ支線（スパー）と通常・緊急施設を盤面全体へ配置する。"""
+) -> None:
+    """幹線から空きマスへ1〜2マスの支線を伸ばし、配線集合と接続辺を更新する。"""
 
-    # 周辺の占有数が少ない方向へ 1〜2 マスの支線を伸ばし、空き領域を埋める
-    occupied_all = main_wires | forbidden | pocket_facilities
-    spur_count = rng.randint(*_SPUR_COUNT_RANGE)
-    # 起点を座標順に列挙してから、周辺の占有数とランダムな同順位判定で並べる。
+    occupied_or_reserved = main_wires | forbidden
+    remaining_spurs = rng.randint(*_SPUR_COUNT_RANGE)
+    # 支線を追加する前の密度で起点を並べ、同じ密度なら乱数で優先順位を決める。
+    # 座標順で列挙してから乱数を割り当て、同じ seed で順序を再現できるようにする。
     wire_candidates = sorted(main_wires)
     wire_candidates.sort(
-        key=lambda pos: (_local_density(pos, width, height, occupied_all), rng.random())
+        key=lambda pos: (
+            _local_density(pos, width, height, occupied_or_reserved),
+            rng.random(),
+        )
     )
+
     for base in wire_candidates:
-        if spur_count <= 0:
+        if remaining_spurs <= 0:
             break
-        deg = _wire_degree(base, edges)
-        if deg > _SPUR_BASE_MAX_DEGREE:
+        if _wire_degree(base, edges) > _SPUR_BASE_MAX_DEGREE:
             continue
+
         dirs = list(_DIRECTIONS)
         rng.shuffle(dirs)
         for dx, dy, _, _ in dirs:
@@ -747,8 +758,8 @@ def _place_main_facilities(
             ):
                 main_wires.add(nxt)
                 edges.add(frozenset((base, nxt)))
-                occupied_all.add(nxt)
-                spur_count -= 1
+                remaining_spurs -= 1
+
                 # 2 マス目も空きがあれば伸ばして領域を広げる
                 if rng.random() < _SPUR_EXTENSION_CHANCE:
                     nxt2 = (nxt[0] + dx, nxt[1] + dy)
@@ -760,13 +771,27 @@ def _place_main_facilities(
                     ):
                         main_wires.add(nxt2)
                         edges.add(frozenset((nxt, nxt2)))
-                        occupied_all.add(nxt2)
                 break
 
-    # 配線に隣接する空きマスを施設候補として集める（疎な象限・低次数配線を優先）
-    wire_deg = {pos: _wire_degree(pos, edges) for pos in main_wires}
-    slots: list[tuple[int, int, float, Coord]] = []
-    seen_slots: set[Coord] = set()
+
+def _place_main_facilities(
+    rng: Random,
+    width: int,
+    height: int,
+    main_wires: set[Coord],
+    edges: set[_Edge],
+    forbidden: set[Coord],
+) -> tuple[dict[Coord, int], list[Coord]]:
+    """幹線・支線に隣接する場所から通常施設と緊急施設の配置先を選ぶ。"""
+
+    occupied_or_reserved = main_wires | forbidden
+
+    # 配線に隣接する空きマスを施設候補として集める。
+    # 同じ空きマスが複数の配線に接しているときは、最初に見つけた配線の次数を使う。
+    # 候補の優先順位はその次数、周辺の密度、乱数の順。
+    wire_degrees = {pos: _wire_degree(pos, edges) for pos in main_wires}
+    facility_candidates: list[tuple[int, int, float, Coord]] = []
+    seen_positions: set[Coord] = set()
     for wx, wy in sorted(main_wires):
         for dx, dy, _, _ in _DIRECTIONS:
             fx, fy = wx + dx, wy + dy
@@ -775,19 +800,23 @@ def _place_main_facilities(
                 not (0 <= fx < width and 0 <= fy < height)
                 or pos in forbidden
                 or pos in main_wires
-                or pos in seen_slots
+                or pos in seen_positions
             ):
                 continue
-            seen_slots.add(pos)
-            local_density = _local_density(pos, width, height, occupied_all)
-            slots.append((wire_deg[(wx, wy)], local_density, rng.random(), pos))
+            seen_positions.add(pos)
+            local_density = _local_density(pos, width, height, occupied_or_reserved)
+            facility_candidates.append(
+                (wire_degrees[(wx, wy)], local_density, rng.random(), pos)
+            )
 
-    slots.sort(key=lambda item: (item[0], item[1], item[2]))
+    facility_candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+
+    # 通常施設の目標数まで候補を採用し、途中で一部を緊急施設にする。
     target_normal = rng.randint(*_NORMAL_FACILITY_TARGET_RANGE)
     normal_facilities: dict[Coord, int] = {}
     extra_emergencies: list[Coord] = []
 
-    for _, _, _, pos in slots:
+    for _, _, _, pos in facility_candidates:
         if len(normal_facilities) >= target_normal:
             break
         if (
@@ -801,7 +830,7 @@ def _place_main_facilities(
     return normal_facilities, extra_emergencies
 
 
-def _wire_degree(pos: Coord, edges: set[frozenset[Coord]]) -> int:
+def _wire_degree(pos: Coord, edges: set[_Edge]) -> int:
     x, y = pos
     return sum(
         frozenset((pos, (x + dx, y + dy))) in edges for dx, dy, _, _ in _DIRECTIONS
@@ -895,10 +924,10 @@ def _place_emergency(
 
 def _required_wire_mask(
     pos: Coord,
-    edges: set[frozenset[Coord]],
+    edges: set[_Edge],
     plants: set[Coord],
     facilities: set[Coord],
-    pocket_valves: set[Coord],
+    pocket_switches: set[Coord],
 ) -> WireMask:
     """配線マスが必要とする接続口ビットマスクを計算する。"""
 
@@ -910,7 +939,7 @@ def _required_wire_mask(
             frozenset((pos, nxt)) in edges
             or nxt in plants
             or nxt in facilities
-            or nxt in pocket_valves
+            or nxt in pocket_switches
         ):
             mask |= outlet
 
@@ -920,20 +949,20 @@ def _required_wire_mask(
 def _mask_to_shape(rng: Random, req: WireMask) -> WireMask | None:
     """必要な接続口集合を満たす配線形状（必要なら1ポート拡張）を返す。"""
 
-    pop = req.bit_count()
-    if pop == 0:
+    port_count = req.bit_count()
+    if port_count == 0:
         return None
-    if pop == 1:
+    if port_count == 1:
         # 1方向しか接続先がない場合は直交または対向ポートを追加して有効形状にする
         candidates = [bit for _, _, bit, _ in _DIRECTIONS if bit != req]
         return req | rng.choice(candidates)
-    if pop == 2:
+    if port_count == 2:
         # 時々 T 字にして余剰ポート（選択肢や分岐候補）を持たせる
         if rng.random() < _EXTRA_WIRE_PORT_CHANCE:
             extra = [bit for _, _, bit, _ in _DIRECTIONS if not (req & bit)]
             return req | rng.choice(extra)
         return req
-    if pop == 3:
+    if port_count == 3:
         return req
 
     return UP | RIGHT | DOWN | LEFT
@@ -951,78 +980,88 @@ def _maybe_scramble(rng: Random, shape: WireMask, scramble_prob: float) -> WireM
     return rng.choice(others)
 
 
-def _scrambled_valve(rng: Random, pocket: _PlacedPocket) -> WireMask:
-    """ボトルネック弁の初期向きをランダムに選ぶ。"""
+def _random_switch_mask(rng: Random, pocket: _PlacedPocket) -> WireMask:
+    """ポケットの切替配線の初期向きをランダムに選ぶ。"""
 
-    return rng.choice(wire_orientations(pocket.valve_shape))
+    return rng.choice(wire_orientations(pocket.switch_mask))
 
 
-def _min_rotations_to_cells(
+def _estimate_rotation_costs(
     board: list[list[Cell]],
     width: int,
     height: int,
     plants: list[Coord],
 ) -> dict[Coord, int]:
-    """初期盤面から各セルに到達する最小回転回数（0-1 BFS）を求める。"""
+    """初期盤面から各施設へ届く経路の回転コストを0-1 BFSで推定する。
 
-    # 同じ配線でも給電側のポートによって進める方向が変わる。
-    dist: dict[tuple[int, int, WireMask], int] = {}
-    dq: deque[tuple[int, int, WireMask]] = deque()
-    cell_min: dict[Coord, int] = {}
+    戻り値には発電所のコスト0も含める。探索状態には経路上の全配線の
+    向きを保持しないため、同じ配線を異なる向きで再訪する経路も候補になる。
+    復旧操作列そのものは検証しない。
+    """
 
+    # 探索状態は (配線の x, 配線の y, 給電側のポート)。
+    state_costs: dict[tuple[int, int, WireMask], int] = {}
+    queue: deque[tuple[int, int, WireMask]] = deque()
+    cell_costs: dict[Coord, int] = {}
+
+    # 発電所の隣の配線を、発電所側のポートからコスト0で探索開始する。
+    # その配線自体を回転するコストは、次のセルへ出るときに加算する。
     for px, py in plants:
-        cell_min[(px, py)] = 0
+        cell_costs[(px, py)] = 0
         for dx, dy, _, inlet in _DIRECTIONS:
             nx, ny = px + dx, py + dy
             if not (0 <= nx < width and 0 <= ny < height):
                 continue
             if isinstance(board[ny][nx], Wire):
                 state = (nx, ny, inlet)
-                dist[state] = 0
-                dq.appendleft(state)
+                state_costs[state] = 0
+                queue.appendleft(state)
 
-    while dq:
-        x, y, inlet = dq.popleft()
-        d = dist[(x, y, inlet)]
+    while queue:
+        x, y, inlet = queue.popleft()
+        current_cost = state_costs[(x, y, inlet)]
         wire = board[y][x]
         assert isinstance(wire, Wire)
-        cur_mask = wire.initial_mask
-        orientations = wire_orientations(cur_mask)
+        initial_mask = wire.initial_mask
+        orientations = wire_orientations(initial_mask)
 
         for dx, dy, outlet, next_inlet in _DIRECTIONS:
+            # 入ってきた方向へは戻らず、別の接続口から進む。
             if outlet == inlet:
                 continue
             nx, ny = x + dx, y + dy
             if not (0 <= nx < width and 0 <= ny < height):
                 continue
-            nxt_cell = board[ny][nx]
+            neighbor = board[ny][nx]
 
-            if isinstance(nxt_cell, (NoneType, PowerPlant)):
+            if isinstance(neighbor, (NoneType, PowerPlant)):
                 continue
 
-            needed = inlet | outlet
-            if not any((m & needed) == needed for m in orientations):
+            required_ports = inlet | outlet
+            if not any((m & required_ports) == required_ports for m in orientations):
                 continue
-            # 現在の向きを使える遷移は deque の先頭、回転が必要な遷移は末尾に積む。
-            cost = 0 if (cur_mask & needed) == needed else 1
-            nd = d + cost
+            # 現在の向きを使える遷移はコスト0、回転が必要ならコスト1。
+            cost = 0 if (initial_mask & required_ports) == required_ports else 1
+            next_cost = current_cost + cost
 
-            match nxt_cell:
+            match neighbor:
                 case Wire():
-                    nxt_state = (nx, ny, next_inlet)
-                    prev = dist.get(nxt_state)
-                    if prev is None or nd < prev:
-                        dist[nxt_state] = nd
+                    # コスト0をキューの先頭、コスト1を末尾に積んで小さいコストから探索する。
+                    next_state = (nx, ny, next_inlet)
+                    previous_cost = state_costs.get(next_state)
+                    if previous_cost is None or next_cost < previous_cost:
+                        state_costs[next_state] = next_cost
                         if cost == 0:
-                            dq.appendleft(nxt_state)
+                            queue.appendleft(next_state)
                         else:
-                            dq.append(nxt_state)
+                            queue.append(next_state)
                 case _:
-                    prev_c = cell_min.get((nx, ny))
-                    if prev_c is None or nd < prev_c:
-                        cell_min[(nx, ny)] = nd
+                    # 施設は経路の終点。先へ探索せず最小コストだけを記録する。
+                    previous_cost = cell_costs.get((nx, ny))
+                    if previous_cost is None or next_cost < previous_cost:
+                        cell_costs[(nx, ny)] = next_cost
 
-    return cell_min
+    return cell_costs
 
 
 def _scrambled_wire(rng: Random, shape: WireMask) -> Wire:
