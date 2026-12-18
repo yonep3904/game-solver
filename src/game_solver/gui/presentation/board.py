@@ -61,7 +61,7 @@ _SELECTION_STROKE: Final = 2
 # 配線の太さと、マス境界まで描くための補正
 _WIRE_WIDTH: Final = 5
 _WIRE_CENTER_OFFSET: Final = 0.25
-_WIRE_OVERLAP: Final = 1
+_WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 
 # 発電所・施設の円形アイコンと接続線
 _NODE_RADIUS_RATIO: Final = 0.29
@@ -255,7 +255,12 @@ class BoardRenderer:
                 )
 
                 # Arcade では、スプライトの中心を軸に回転する
-                sprite.position = cx + offset * cos(theta), cy - offset * sin(theta)
+                # 中心側を配線幅の半分だけ伸ばし、L 字の角を埋める
+                center_offset = offset - _WIRE_OVERLAP / 2
+                sprite.position = (
+                    cx + center_offset * cos(theta),
+                    cy - center_offset * sin(theta),
+                )
                 sprite.width = offset * 2 + _WIRE_OVERLAP
                 sprite.angle = bearing
                 sprite.color = color
