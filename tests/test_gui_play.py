@@ -384,8 +384,8 @@ def test_power_flow_tracks_both_sides_of_a_loop_without_backtracking() -> None:
     assert inflows == ((0, 0), (UP, LEFT), (UP, UP | LEFT), (0, UP))
 
 
-def test_score_gains_follow_point_events_and_group_by_color() -> None:
-    """スコアの加点を発生時刻と色でまとめ、寿命が過ぎると消えることを確認する。"""
+def test_score_gains_follow_point_events_with_independent_slots() -> None:
+    """同時刻・同色の加点は合算し、別時刻の加点は独立した位置で表示する。"""
 
     effects = TurnEffects(
         ((0, 0, 0, 1, 1),),
@@ -412,19 +412,22 @@ def test_score_gains_follow_point_events_and_group_by_color() -> None:
         POWERED_COLOR: 5,
         STORED_COLOR: 4,
     }
-    first_slots = {gain.color: gain.slot for gain in score_gains(effects)}
+    first_slots = {gain.index: gain.slot for gain in score_gains(effects)}
     effects.advance(later.at - first.at)
-    assert {gain.color: gain.points for gain in score_gains(effects)} == {
-        POWERED_COLOR: 13,
-        STORED_COLOR: 4,
-        VIOLET: 12,
+    gains = score_gains(effects)
+    assert {(gain.color, gain.points) for gain in gains} == {
+        (POWERED_COLOR, 5),
+        (STORED_COLOR, 4),
+        (POWERED_COLOR, 8),
+        (VIOLET, 12),
     }
-    slots = {gain.color: gain.slot for gain in score_gains(effects)}
+    slots = {gain.index: gain.slot for gain in gains}
     assert len(set(slots.values())) == len(slots)
     assert all(0 <= slot < SCORE_GAIN_SLOT_COUNT for slot in slots.values())
-    assert all(slots[color] == slot for color, slot in first_slots.items())
-    assert score_gains(effects, turn_number=0) == score_gains(effects)
-    # ターンが変わると別の乱数列になるが、同じターンの再描画は同じ配置になる
+    assert all(slots[index] == slot for index, slot in first_slots.items())
+    assert score_gains(effects, turn_number=0) == gains
+
+    # ターンが変わると別の乱数列になる
     turn_slots = {
         tuple(gain.slot for gain in score_gains(effects, turn_number=turn))
         for turn in range(1, 6)
@@ -434,13 +437,39 @@ def test_score_gains_follow_point_events_and_group_by_color() -> None:
     effects.advance(POINT_LIFETIME - (later.at - first.at) + 0.01)
     active = score_gains(effects)
     assert {gain.color: gain.points for gain in active} == {
-        POWERED_COLOR: 13,
+        POWERED_COLOR: 8,
         VIOLET: 12,
     }
-    assert all(gain.slot == slots[gain.color] for gain in active)
+    assert all(gain.slot == slots[gain.index] for gain in active)
     assert all(0 < gain.alpha < 250 for gain in active)
     effects.advance(POINT_LIFETIME)
     assert score_gains(effects) == ()
+
+
+def test_score_gains_allow_overlap_when_all_slots_are_occupied() -> None:
+    """候補位置よりも表示数が多い場合は、加点を落とさず重なりを許容する。"""
+
+    count = SCORE_GAIN_SLOT_COUNT + 2
+    effects = TurnEffects(
+        (tuple(range(1, count + 1)),),
+        ((0,) * count,),
+        (tuple(FacilityAward(points) for points in range(1, count + 1)),),
+        0,
+        has_power_loss=False,
+    )
+    last = effects.point_at(count - 1, 0)
+    assert last is not None
+    effects.advance(last.at)
+    gains = score_gains(effects)
+
+    assert [gain.points for gain in gains] == list(range(1, count + 1))
+    assert len({gain.index for gain in gains}) == count
+    assert (
+        len({gain.slot for gain in gains[:SCORE_GAIN_SLOT_COUNT]})
+        == SCORE_GAIN_SLOT_COUNT
+    )
+    assert all(0 <= gain.slot < SCORE_GAIN_SLOT_COUNT for gain in gains)
+    assert score_gains(effects) == gains
 
 
 def test_turn_effects_draw_two_pulses_for_one_facility_award() -> None:

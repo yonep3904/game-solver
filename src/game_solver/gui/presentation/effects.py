@@ -64,12 +64,13 @@ def _point_alpha(progress: float) -> int:
 
 @dataclass(frozen=True)
 class ScoreGain:
-    """サイドバーに表示する、同じ色の加点と演出の経過割合。"""
+    """サイドバーに表示する同時刻・同色の加点と、その配置・経過割合。"""
 
     points: int
     color: RGB
     progress: float
     slot: int
+    index: int
 
     @property
     def alpha(self) -> int:
@@ -81,42 +82,40 @@ class ScoreGain:
 def score_gains(
     turn: TurnEffects | None, *, turn_number: int = 0
 ) -> tuple[ScoreGain, ...]:
-    """加点を色別にまとめ、表示の開始時に決めた位置と経過割合を返す。"""
+    """加点を時刻・色別にまとめ、表示の開始時に決めた位置を再現する。"""
 
     if turn is None:
         return ()
 
-    # ターンごとに固定の乱数列を使い、イベントの発生順から配置を再現する。
-    # 描画頻度や既に消えた表示の有無によって、割り当てが変わらないようにする。
-    rng = Random(_SCORE_GAIN_SEED + turn_number)
-    groups: dict[RGB, tuple[int, float, int]] = {}
-
+    # 同時に発生した同じ色の加点をまとめる。別の時刻の加点は独立して表示する。
+    groups: dict[tuple[float, RGB], int] = {}
     for event in turn.shown_points:
-        # この加点の発生時刻までに消えた表示の位置を空ける
-        groups = {
-            color: (points, at, slot)
-            for color, (points, at, slot) in groups.items()
-            if event.at - at < POINT_LIFETIME
-        }
+        key = event.at, _award_color(event)
+        groups[key] = groups.get(key, 0) + event.award.total
 
-        color = _award_color(event)
-        if color in groups:
-            points, _, slot = groups[color]
-        else:
-            # 色ごとの新しい加点表示に対して、空いている位置をランダムに選ぶ
-            occupied = {slot for _, _, slot in groups.values()}
-            available = [
-                slot for slot in range(SCORE_GAIN_SLOT_COUNT) if slot not in occupied
-            ]
-            points, slot = 0, rng.choice(available)
+    # ターンごとに固定の乱数列を使い、描画頻度に依存せず割り当てを再現する。
+    rng = Random(_SCORE_GAIN_SEED + turn_number)
+    slots = tuple(range(SCORE_GAIN_SLOT_COUNT))
+    active: list[tuple[float, int]] = []
+    gains: list[ScoreGain] = []
 
-        groups[color] = points + event.award.total, event.at, slot
+    for index, ((at, color), points) in enumerate(groups.items()):
+        # 加点が発生した時点で表示が終わっている位置を空ける
+        active = [
+            (start, slot) for start, slot in active if at - start < POINT_LIFETIME
+        ]
+        occupied = {slot for _, slot in active}
+        available = [slot for slot in slots if slot not in occupied]
 
-    return tuple(
-        ScoreGain(points, color, (turn.elapsed - at) / POINT_LIFETIME, slot)
-        for color, (points, at, slot) in groups.items()
-        if turn.elapsed - at < POINT_LIFETIME
-    )
+        # 空きがあれば優先し、全て埋まっている場合は重なりを許容する
+        slot = rng.choice(available or slots)
+        active.append((at, slot))
+
+        progress = (turn.elapsed - at) / POINT_LIFETIME
+        if progress < 1:
+            gains.append(ScoreGain(points, color, progress, slot, index))
+
+    return tuple(gains)
 
 
 class BoardEffects:

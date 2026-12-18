@@ -25,16 +25,19 @@ _SIDEBAR_AREA: Final = arcade.LBWH(755, 63, 309, 574)
 # 共通ラベルの座標と文字サイズ
 _SCORE_LABEL: Final = (1008, 575, 48)
 _SCORE_UNIT_LABEL: Final = (1044, 554, 24)
-_SCORE_GAIN_Y: Final = 621
-_SCORE_GAIN_Y_OFFSET: Final = 3
+# 加点表示は総スコアの数字の上に集め、候補ごとに高さを変える
+_SCORE_GAIN_X_MIN: Final = _SIDEBAR_AREA.x
+_SCORE_GAIN_X_MAX: Final = _SCORE_LABEL[0] + 12
+_SCORE_GAIN_Y: Final = 610
+_SCORE_GAIN_Y_OFFSETS: Final = (0, 13, 4, 16, 8)
 _SCORE_GAIN_FONT_SIZE: Final = 16
-_SCORE_GAIN_SLOT_WIDTH: Final = _SIDEBAR_AREA.width / SCORE_GAIN_SLOT_COUNT
 _SCORE_GAIN_POSITIONS: Final = tuple(
     (
-        _SIDEBAR_AREA.left + _SCORE_GAIN_SLOT_WIDTH * (slot + 0.5),
-        _SCORE_GAIN_Y + _SCORE_GAIN_Y_OFFSET * (slot % 2),
+        _SCORE_GAIN_X_MIN
+        + (_SCORE_GAIN_X_MAX - _SCORE_GAIN_X_MIN) * slot / (SCORE_GAIN_SLOT_COUNT - 1),
+        _SCORE_GAIN_Y + offset,
     )
-    for slot in range(SCORE_GAIN_SLOT_COUNT)
+    for slot, offset in enumerate(_SCORE_GAIN_Y_OFFSETS)
 )
 _TURN_LABEL: Final = (775, 497, 14)
 _SEED_LABEL: Final = (775, 444, 12)
@@ -144,7 +147,7 @@ def _draw_score_gains(
     for gain in score_gains(effects, turn_number=turn_number):
         x, y = _SCORE_GAIN_POSITIONS[gain.slot]
         labels.draw(
-            f"score_gain:{gain.slot}",
+            f"score_gain:{gain.index}",
             f"+{gain.points}",
             x,
             y,
