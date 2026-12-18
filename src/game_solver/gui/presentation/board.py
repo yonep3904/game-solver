@@ -64,8 +64,7 @@ _WIRE_CENTER_OFFSET: Final = 0.25
 _WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 
 # 発電所・施設の円形アイコンと接続線
-_NODE_RADIUS_RATIO: Final = 0.29
-_FACILITY_RADIUS_RATIO: Final = 0.35
+_NODE_RADIUS_RATIO: Final = 0.35
 _NODE_OUTLINE_STROKE_RATIO: Final = 0.12
 _NODE_FILL: Final = (13, 25, 39)
 _PLANT_ICON_MIN_SCALE: Final = 3
@@ -281,10 +280,7 @@ class BoardRenderer:
         """施設や発電所のアイコン、接続線、補助表示を描く。"""
 
         cx, cy = self.center(x, y)
-        is_plant = isinstance(cell, PowerPlant)
-        radius = self.cell_size * (
-            _NODE_RADIUS_RATIO if is_plant else _FACILITY_RADIUS_RATIO
-        )
+        radius = self.cell_size * _NODE_RADIUS_RATIO
         stroke = min(_WIRE_WIDTH, self.cell_size * _NODE_OUTLINE_STROKE_RATIO)
         color = _mix(_OFF, light.color, light.intensity)
 
