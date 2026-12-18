@@ -65,7 +65,6 @@ _WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 
 # 発電所・施設の円形アイコンと接続線
 _NODE_RADIUS_RATIO: Final = 0.29
-_NODE_PORT_STROKE: Final = 4
 _NODE_OUTLINE_STROKE: Final = 2
 _NODE_FILL: Final = (13, 25, 39)
 _PLANT_ICON_MIN_SCALE: Final = 3
@@ -294,7 +293,7 @@ class BoardRenderer:
                         cx + dx * self.cell_size / 2,
                         cy - dy * self.cell_size / 2,
                         color,
-                        _NODE_PORT_STROKE,
+                        _WIRE_WIDTH,
                     )
 
         # 円形のアイコンに発電所の稲妻または施設の基本点を載せる
