@@ -24,6 +24,48 @@ from game_solver.gui.logic.turn_effects import POINT_LIFETIME
 from game_solver.gui.presentation.lighting import Lighting
 
 
+def _click(play: ManualPlay, x: int, y: int) -> None:
+    """マウス操作と同様に、操作対象を設定して回転候補を切り替える。"""
+
+    play.set_cursor((x, y))
+    play.cycle_rotation()
+
+
+def test_cursor_and_preview_are_independent() -> None:
+    """操作対象の移動や解除によって回転候補と確定履歴が変化しない。"""
+
+    problem = Problem(
+        ((PowerPlant(), Wire(LEFT | RIGHT), Wire(LEFT | RIGHT), Facility(2)),),
+        turn_limit=2,
+    )
+    play = ManualPlay(problem)
+    initial = play.progress.state
+    _click(play, 1, 0)
+    preview = play.preview
+    score = play.score_preview
+
+    play.set_cursor((2, 0))
+    board = play.board_view
+    assert board.cursor_position == (2, 0)
+    assert board.preview_position == (1, 0)
+    assert play.preview == preview and play.score_preview == score
+
+    play.set_cursor((3, 0))
+    assert play.board_view.cursor_position is None
+    play.cycle_rotation()
+    assert play.preview == preview
+    assert play.progress.state == initial and not play.progress.session.history
+
+    play.set_cursor((2, 0))
+    play.cycle_rotation()
+    assert play.board_view.preview_position == (2, 0)
+    play.reset()
+    assert play.board_view.cursor_position == (2, 0)
+    assert play.board_view.preview_position is None
+    play.restart()
+    assert play.board_view.cursor_position is None
+
+
 def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
     problem = Problem(
         (
@@ -40,14 +82,14 @@ def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
     assert play.score_preview.rotation_gain is None
     with pytest.raises(ValueError, match="No rotation"):
         play.confirm()
-    play.select(1, 1)
-    assert play.selected_position is None
-    play.select(1, 0)
-    assert play.selected_position == (1, 0)
+    _click(play, 1, 1)
+    assert play.preview_position is None
+    _click(play, 1, 0)
+    assert play.preview_position == (1, 0)
     assert play.can_confirm
     assert play.preview is not None and play.preview.wire_masks[1] == UP | DOWN
     preview = play.board_view
-    assert preview.is_preview and preview.selected_position == (1, 0)
+    assert preview.is_preview and preview.preview_position == (1, 0)
     assert preview.power_diff[1][2] == PowerChange.LOST
     assert preview.wire_mask_at(1, 0) == UP | DOWN
     assert preview.wire_at(1, 0).mask == LEFT | RIGHT
@@ -56,19 +98,19 @@ def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
     assert 0 < play.board_view.wire_at(1, 0).clockwise_degrees < 90
     assert play.score_preview.rotation_gain == 0
     assert play.score_preview.gain_over_wait == -2
-    play.select(1, 0)
-    assert play.selected_position is None
+    _click(play, 1, 0)
+    assert play.preview_position is None
     for mask in (LEFT | UP, UP | RIGHT, RIGHT | DOWN):
-        play.select(2, 0)
-        assert play.selected_position == (2, 0)
+        _click(play, 2, 0)
+        assert play.preview_position == (2, 0)
         assert play.preview is not None and play.preview.wire_masks[2] == mask
-    play.select(1, 0)
-    assert play.selected_position == (1, 0)
+    _click(play, 1, 0)
+    assert play.preview_position == (1, 0)
     assert play.can_confirm
     assert play.preview is not None and play.preview.wire_masks[1] == UP | DOWN
     play.reset()
     assert play.preview is None
-    play.select(1, 0)
+    _click(play, 1, 0)
     assert play.progress.state == initial
     assert play.progress.session.history == ()
     play.wait()
@@ -96,7 +138,7 @@ def test_awards_include_deadline_bonus_and_last_battery_charge() -> None:
     )
     play = ManualPlay(problem)
     for _ in range(3):
-        play.select(1, 1)
+        _click(play, 1, 1)
     play.confirm()
     effects = play.progress.effects
     assert effects is not None
@@ -105,13 +147,13 @@ def test_awards_include_deadline_bonus_and_last_battery_charge() -> None:
     assert {event.award.total for event in events} == {4, 9}
     assert sum(event.award.total for event in events) == play.progress.state.total_score
     for _ in range(3):
-        play.select(1, 1)
+        _click(play, 1, 1)
     play.confirm()
     effects = play.progress.effects
     assert effects is not None
     play.update(2)
     for _ in range(2):
-        play.select(1, 1)
+        _click(play, 1, 1)
     play.confirm()
     effects = play.progress.effects
     assert effects is not None
@@ -142,7 +184,7 @@ def test_emergency_display_at_deadline(connect_on_deadline: bool) -> None:
     assert play.board_view.emergency_at(2, 0, 2).after == 1
 
     if connect_on_deadline:
-        play.select(1, 0)
+        _click(play, 1, 0)
         preview = play.board_view.emergency_at(2, 0, 2)
         assert (preview.before, preview.after, preview.awarded) == (1, 0, True)
         play.confirm()
@@ -159,7 +201,7 @@ def test_emergency_display_at_deadline(connect_on_deadline: bool) -> None:
     expired = play.board_view.emergency_at(2, 0, 2)
     assert (expired.before, expired.after, expired.awarded) == (0, 0, False)
     if not connect_on_deadline:
-        play.select(1, 0)
+        _click(play, 1, 0)
         assert not play.board_view.emergency_at(2, 0, 2).awarded
         play.confirm()
         play.update(2)
@@ -175,7 +217,7 @@ def test_emergency_display_preserves_bonus_until_award_animation_ends() -> None:
     )
     play = ManualPlay(problem)
     lighting = Lighting()
-    play.select(1, 0)
+    _click(play, 1, 0)
     preview = play.board_view.emergency_at(2, 0, 3)
     lighting.update(play.board_view, None)
     assert preview.awarded
@@ -247,7 +289,7 @@ def test_turn_effects_draw_two_pulses_for_one_facility_award() -> None:
     play = ManualPlay(problem)
     # Use a T-junction with upward input and both horizontal outputs.
     for _ in range(2):
-        play.select(1, 1)
+        _click(play, 1, 1)
     play.confirm()
     effects = play.progress.effects
     assert effects is not None
@@ -290,7 +332,7 @@ def test_replay_controller_owns_actions_timing_and_retry() -> None:
 
     assert play.solver_name == "solver.py"
     assert play.solver_elapsed_sec == 0.12
-    assert play.board_view.selected_position is None
+    assert play.board_view.preview_position is None
     assert play.progress.session.history == ()
     play.update(0.64)
     assert play.progress.state.turn == 0
@@ -312,7 +354,7 @@ def test_replay_controller_owns_actions_timing_and_retry() -> None:
     assert play.progress.finished
     assert tuple(action for action, _ in play.progress.session.history) == actions
     manual = ManualPlay(problem)
-    manual.select(1, 0)
+    _click(manual, 1, 0)
     manual.confirm()
     manual.update(2)
     manual.wait()

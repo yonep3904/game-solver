@@ -39,7 +39,8 @@ class BoardView:
     """一フレームの盤面描画に必要な、公式状態と補間済みの表示情報。"""
 
     power_diff: PowerDiff
-    selected_position: tuple[int, int] | None
+    preview_position: tuple[int, int] | None
+    cursor_position: tuple[int, int] | None
     is_preview: bool
 
     _before: State

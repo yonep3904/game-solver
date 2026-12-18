@@ -58,16 +58,17 @@ class ManualGameView(GameView[ManualPlay]):
         )
         self._sync_mode_buttons()
 
-    def _on_board_click(self, x: float, y: float) -> None:
-        """盤面のクリックから回転候補を選ぶ。"""
+    def _on_board_hover(self, position: tuple[int, int] | None) -> None:
+        """マウスが指すマスを操作対象にする。"""
 
-        if not self.play.accepts_input:
-            return
+        self.play.set_cursor(position)
 
-        pos = self.board.position_at(x, y)
-        if pos is not None:
-            self.play.select(*pos)
-            self._sync_mode_buttons()
+    def _on_board_click(self, position: tuple[int, int] | None) -> None:
+        """クリックしたマスを操作対象にして回転候補を切り替える。"""
+
+        self.play.set_cursor(position)
+        self.play.cycle_rotation()
+        self._sync_mode_buttons()
 
     def _confirm(self) -> None:
         """確定可能な候補があるときに回転を確定する。"""
@@ -98,11 +99,6 @@ class ManualGameView(GameView[ManualPlay]):
                 self._wait()
             elif symbol == arcade.key.ESCAPE:
                 self._reset()
-
-    def _rotatable_hover(self, hover: tuple[int, int] | None) -> tuple[int, int] | None:
-        """現在選択できる配線だけにホバー枠を表示する。"""
-
-        return hover if hover is not None and self.play.can_rotate_at(*hover) else None
 
     def _draw_mode_sidebar(self) -> None:
         """手動プレイのサイドバーを描く。"""

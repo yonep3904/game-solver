@@ -67,7 +67,8 @@ class PlayProgress:
     def board_view(
         self,
         preview: State | None = None,
-        selected_position: tuple[int, int] | None = None,
+        preview_position: tuple[int, int] | None = None,
+        cursor_position: tuple[int, int] | None = None,
     ) -> BoardView:
         """描画対象の盤面と、現在の表示角度をまとめて返す。"""
 
@@ -81,7 +82,8 @@ class PlayProgress:
 
         return BoardView(
             self.analysis.power_diff(before, after),
-            selected_position,
+            preview_position,
+            cursor_position,
             preview is not None,
             before,
             after,
@@ -158,7 +160,7 @@ class PlayProgress:
         )
 
     def update(
-        self, dt: float, selected_position: tuple[int, int] | None = None
+        self, dt: float, preview_position: tuple[int, int] | None = None
     ) -> tuple[PointEvent, ...]:
         """時刻を進め、この更新で発生した加点を時刻順に返す。"""
 
@@ -166,7 +168,7 @@ class PlayProgress:
             rotation.advance(dt)
 
             # 回転演出が完了したマスは選択中でなければ削除する
-            if rotation.finished and pos != selected_position:
+            if rotation.finished and pos != preview_position:
                 del self._rotations[pos]
 
         return self._advance_effects(dt)

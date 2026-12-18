@@ -55,6 +55,7 @@ _OCCUPIED_TILE_COLOR: Final[RGBA] = (22, 36, 54, 255)
 _EMPTY_TILE_COLOR: Final[RGBA] = (13, 22, 36, 255)
 _TILE_GAP: Final = 3
 _TILE_OUTLINE_INSET: Final = 6
+_LOSS_CURSOR_OUTLINE_INSET: Final = 10
 _TILE_OUTLINE_STROKE: Final = 1
 _SELECTION_STROKE: Final = 2
 
@@ -186,7 +187,6 @@ class BoardRenderer:
         self,
         board: BoardView,
         effects: TurnEffects | None,
-        hover: tuple[int, int] | None,
     ) -> None:
         """盤面の表示状態を使ってタイル、配線、施設を描く。
 
@@ -195,7 +195,7 @@ class BoardRenderer:
         2. 発光の加算合成
         3. 配線の描画
         4. 電源・施設のアイコン・文字
-        5. 選択・消灯予定・ホバーの枠
+        5. 回転プレビュー・消灯予定・操作対象の枠
         """
 
         self.lighting.update(board, effects)
@@ -216,7 +216,7 @@ class BoardRenderer:
         self.halos.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
         self.traces.draw()
 
-        # 施設アイコンと選択・消灯予定・ホバーの枠を重ねる
+        # 施設アイコンと回転プレビュー・消灯予定・操作対象の枠を重ねる
         for x, y in self.lamps:
             cell = self.problem.board[y][x]
             light = self.lighting.tile(x, y)
@@ -224,18 +224,38 @@ class BoardRenderer:
             if cell is not None and not isinstance(cell, Wire):
                 self._node(x, y, cell, light)
 
-            if (x, y) == board.selected_position:
+            if (x, y) == board.preview_position:
                 self._outline(x, y, MINT, _SELECTION_STROKE)
-            elif light.losing:
-                self._outline(x, y, PINK, _TILE_OUTLINE_STROKE)
-            elif (x, y) == hover:
+                continue
+
+            # 消灯予定のマスが操作対象の場合は二重の枠で両方の状態を示す
+            is_cursor = (x, y) == board.cursor_position
+            if light.losing:
+                self._outline(
+                    x,
+                    y,
+                    PINK,
+                    _TILE_OUTLINE_STROKE,
+                    inset=_LOSS_CURSOR_OUTLINE_INSET
+                    if is_cursor
+                    else _TILE_OUTLINE_INSET,
+                )
+            if is_cursor:
                 self._outline(x, y, MUTED, _TILE_OUTLINE_STROKE)
 
-    def _outline(self, x: int, y: int, color: RGB, width: int) -> None:
+    def _outline(
+        self,
+        x: int,
+        y: int,
+        color: RGB,
+        width: int,
+        *,
+        inset: int = _TILE_OUTLINE_INSET,
+    ) -> None:
         """指定マスの内側に枠を描く。"""
 
         cx, cy = self.center(x, y)
-        size = self.cell_size - _TILE_OUTLINE_INSET
+        size = self.cell_size - inset
         arcade.draw_rect_outline(arcade.XYWH(cx, cy, size, size), color, width)
 
     def _wire(self, x: int, y: int, mask: int, angle: float, light: TileLight) -> None:

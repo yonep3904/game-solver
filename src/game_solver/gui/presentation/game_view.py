@@ -128,12 +128,14 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         """画面上のホバー位置を保持する。"""
 
         self.mouse = self.ui.adjust_mouse_coordinates(x, y)
+        self._on_board_hover(self.board.position_at(*self.mouse))
 
     def on_mouse_press(self, x: int, y: int, button: int, modifiers: int) -> None:
         """プレイ中の盤面クリックを処理する。"""
 
         if button == arcade.MOUSE_BUTTON_LEFT and not self.play.progress.finished:
-            self._on_board_click(*self.ui.adjust_mouse_coordinates(x, y))
+            position = self.board.position_at(*self.ui.adjust_mouse_coordinates(x, y))
+            self._on_board_click(position)
 
     def on_key_press(self, symbol: int, modifiers: int) -> None:
         """共通のキー操作を処理し、プレイ中の操作を各画面へ渡す。"""
@@ -160,7 +162,6 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         self.board.draw(
             self.play.board_view,
             self.play.progress.effects,
-            self._rotatable_hover(hover),
         )
         self.fx.draw(self.play.progress.effects)
 
@@ -217,15 +218,14 @@ class GameView[PlayT: PlayViewSource](arcade.View):
     def _on_result_escape(self) -> None:
         """リザルトで Escape が押されたときの画面操作を行う。"""
 
-    def _on_board_click(self, x: float, y: float) -> None:
+    def _on_board_click(self, position: tuple[int, int] | None) -> None:
         """プレイ中のクリックを処理する画面用のフック。"""
 
     def _on_board_key(self, symbol: int) -> None:
         """プレイ中のキー操作を処理する画面用のフック。"""
 
-    def _rotatable_hover(self, hover: tuple[int, int] | None) -> tuple[int, int] | None:
-        """回転可能なホバー位置を返す。既定では枠を表示しない。"""
-        return None
+    def _on_board_hover(self, position: tuple[int, int] | None) -> None:
+        """マウス移動で指された盤面位置を各表示モードに渡す。"""
 
     def _draw_mode_sidebar(self) -> None:
         """モード固有のサイドバー情報を描画する。"""
