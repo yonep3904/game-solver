@@ -31,6 +31,7 @@ from .interface import (
     RGB,
     RGBA,
     STORED_COLOR,
+    VIOLET,
     Labels,
 )
 from .lighting import Lighting, TileLight
@@ -337,12 +338,16 @@ class BoardRenderer:
             self._facility_mark(cx, cy, STORED_COLOR)
         elif isinstance(cell, EmergencyFacility):
             emergency = self.lighting.board.emergency_at(x, y, cell.deadline)
-            remaining = (
-                emergency.before if self.lighting.board.is_preview else emergency.after
-            )
+            remaining = self.lighting.emergency_remaining(x, y, emergency)
             if remaining:
                 self._facility_mark(cx, cy, PINK)
-                self._emergency_labels(x, y, remaining, cell.bonus)
+                self._emergency_labels(
+                    x,
+                    y,
+                    remaining,
+                    cell.bonus,
+                    bonus_color=VIOLET if emergency.awarded else PINK,
+                )
 
     def _facility_mark(self, cx: float, cy: float, color: RGB) -> None:
         """マスの左上に施設の種類を示す点を添える。"""
@@ -358,7 +363,9 @@ class BoardRenderer:
             color,
         )
 
-    def _emergency_labels(self, x: int, y: int, remaining: int, bonus: int) -> None:
+    def _emergency_labels(
+        self, x: int, y: int, remaining: int, bonus: int, *, bonus_color: RGB
+    ) -> None:
         """右上に残りターン数、右下に未獲得のボーナス点を表示する。"""
 
         cx, cy = self.center(x, y)
@@ -382,7 +389,7 @@ class BoardRenderer:
             right,
             cy - offset,
             size,
-            PINK,
+            bonus_color,
             mono=True,
             bold=True,
             anchor_x="right",

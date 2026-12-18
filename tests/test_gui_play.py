@@ -20,6 +20,8 @@ from game_solver.game import (
     Wire,
 )
 from game_solver.gui.logic import BoardAnalysis, ManualPlay, PowerChange, SolverReplay
+from game_solver.gui.logic.turn_effects import POINT_LIFETIME
+from game_solver.gui.presentation.lighting import Lighting
 
 
 def test_preview_switch_reset_and_wait_leave_rotation_uncommitted() -> None:
@@ -164,6 +166,38 @@ def test_emergency_display_at_deadline(connect_on_deadline: bool) -> None:
         assert play.progress.state.total_score == 3
     else:
         assert play.progress.state.total_score == 9
+
+
+def test_emergency_display_preserves_bonus_until_award_animation_ends() -> None:
+    problem = Problem(
+        ((PowerPlant(), Wire(UP | DOWN), EmergencyFacility(3, 3, 6)),),
+        turn_limit=4,
+    )
+    play = ManualPlay(problem)
+    lighting = Lighting()
+    play.select(1, 0)
+    preview = play.board_view.emergency_at(2, 0, 3)
+    lighting.update(play.board_view, None)
+    assert preview.awarded
+    assert lighting.emergency_remaining(2, 0, preview) == 3
+    play.confirm()
+    effects = play.progress.effects
+    assert effects is not None
+    event = effects.point_at(2, 0)
+    assert event is not None and event.award.bonus == 6
+
+    def remaining() -> int:
+        board = play.board_view
+        lighting.update(board, play.progress.effects)
+        return lighting.emergency_remaining(2, 0, board.emergency_at(2, 0, 3))
+
+    assert remaining() == 3
+    play.update(event.at + POINT_LIFETIME / 2)
+    assert remaining() == 3
+    play.update(POINT_LIFETIME)
+    assert remaining() == 0
+    assert play.progress.state.turn == 1
+    assert play.progress.state.total_score == 9
 
 
 def test_power_flow_keeps_equal_arrivals_from_multiple_plants() -> None:

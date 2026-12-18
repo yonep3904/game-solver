@@ -197,7 +197,12 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         cell = self.play.progress.problem.board[y][x]
         match cell:
             case EmergencyFacility(points=points, bonus=reward, deadline=deadline):
-                caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
+                lighting = self.board.lighting
+                emergency = lighting.board.emergency_at(x, y, deadline)
+                if lighting.emergency_remaining(x, y, emergency):
+                    caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
+                else:
+                    caption = f"Facility  ·  {points} pt/turn"
             case BatteryFacility(points=points, capacity=capacity):
                 caption = (
                     f"Battery  ·  {points} pt/turn  ·  Stores {capacity} turns of power"

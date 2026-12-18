@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Final
 
-from ..logic import BoardView, TurnEffects
+from ..logic import BoardView, EmergencyDisplay, TurnEffects
 from ..logic.turn_effects import FADE_SECONDS, POINT_LIFETIME
 from .interface import POWERED_COLOR, RGB, STORED_COLOR, VIOLET
 
@@ -55,6 +55,19 @@ class Lighting:
             if event is not None and event.award.battery
             else battery.after
         )
+
+    def emergency_remaining(self, x: int, y: int, emergency: EmergencyDisplay) -> int:
+        """プレビュー中とボーナス加点演出中は、変化前の残りターン数を返す。"""
+
+        if self.board.is_preview:
+            return emergency.before
+
+        if self.effects is not None and emergency.awarded:
+            event = self.effects.point_at(x, y)
+            if event is not None and self.effects.elapsed < event.at + POINT_LIFETIME:
+                return emergency.before
+
+        return emergency.after
 
     def tile(self, x: int, y: int) -> TileLight:
         """指定マスの現在の色・明るさを返す。"""
