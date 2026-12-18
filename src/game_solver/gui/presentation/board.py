@@ -30,7 +30,6 @@ from .interface import (
     POWERED_COLOR,
     RGB,
     RGBA,
-    STORED_COLOR,
     VIOLET,
     Labels,
 )
@@ -76,8 +75,8 @@ _FACILITY_FONT_MIN: Final = 9
 _FACILITY_FONT_RATIO: Final = 0.26
 
 # 蓄電ゲージと緊急施設の目印
-_CHARGE_BAR_GAP: Final = 4
-_CHARGE_BAR_STROKE: Final = 2
+_CHARGE_SEGMENT_MAX_GAP: Final = 8
+_CHARGE_SEGMENT_GAP_RATIO: Final = 0.12
 _BONUS_MARK_OFFSET: Final = 0.8
 _BONUS_MARK_RADIUS: Final = 2.5
 
@@ -308,7 +307,10 @@ class BoardRenderer:
 
         # 円形のアイコンに発電所の稲妻または施設の基本点を載せる
         arcade.draw_circle_filled(cx, cy, radius, _NODE_FILL)
-        arcade.draw_circle_outline(cx, cy, radius, color, stroke)
+        if isinstance(cell, BatteryFacility):
+            self._battery_ring(x, y, radius, stroke, cell.capacity, color)
+        else:
+            arcade.draw_circle_outline(cx, cy, radius, color, stroke)
 
         if isinstance(cell, PowerPlant):
             t = max(_PLANT_ICON_MIN_SCALE, radius / _PLANT_ICON_SCALE_DIVISOR)
@@ -330,30 +332,42 @@ class BoardRenderer:
             anchor_x="center",
         )
 
-        # 蓄電施設には残量ゲージ、緊急施設には紫の点を添える
-        if isinstance(cell, BatteryFacility):
-            ratio = self.lighting.charge(x, y) / cell.capacity
-            arcade.draw_line(
-                cx - radius,
-                cy - radius - _CHARGE_BAR_GAP,
-                cx + radius,
-                cy - radius - _CHARGE_BAR_GAP,
-                FRAME,
-                _CHARGE_BAR_STROKE,
-            )
-            if ratio:
-                arcade.draw_line(
-                    cx - radius,
-                    cy - radius - _CHARGE_BAR_GAP,
-                    cx - radius + 2 * radius * ratio,
-                    cy - radius - _CHARGE_BAR_GAP,
-                    STORED_COLOR,
-                    _CHARGE_BAR_STROKE,
-                )
-        elif isinstance(cell, EmergencyFacility):
+        # 緊急施設には紫の点を添える
+        if isinstance(cell, EmergencyFacility):
             arcade.draw_circle_filled(
                 cx + radius * _BONUS_MARK_OFFSET,
                 cy + radius * _BONUS_MARK_OFFSET,
                 _BONUS_MARK_RADIUS,
                 VIOLET,
             )
+
+    def _battery_ring(
+        self,
+        x: int,
+        y: int,
+        radius: float,
+        stroke: float,
+        capacity: int,
+        color: RGB,
+    ) -> None:
+        """12時方向から時計回りに蓄電容量分の区画を描く。"""
+
+        cx, cy = self.center(x, y)
+        charge = self.lighting.charge(x, y)
+        sector = 360 / capacity
+        gap = min(_CHARGE_SEGMENT_MAX_GAP, sector * _CHARGE_SEGMENT_GAP_RATIO)
+
+        # 扇形を並べ、中央を塗り直してドーナツ状のゲージにする
+        for index in range(capacity):
+            end = 450 - index * sector
+            arcade.draw_arc_filled(
+                cx,
+                cy,
+                radius * 2,
+                radius * 2,
+                color if index < charge else FRAME,
+                end - sector + gap / 2,
+                end - gap / 2,
+                num_segments=max(128, capacity * 32),
+            )
+        arcade.draw_circle_filled(cx, cy, radius - stroke, _NODE_FILL)
