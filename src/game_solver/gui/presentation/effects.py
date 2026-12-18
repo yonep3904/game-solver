@@ -37,6 +37,10 @@ _POINT_BASE_OFFSET: Final = 0.33
 _POINT_RISE: Final = 23
 _POINT_FONT_SIZE: Final = 16
 
+# スコア欄の加点を配置する候補位置の数と、演出専用の乱数シード
+SCORE_GAIN_SLOT_COUNT: Final = 5
+_SCORE_GAIN_SEED: Final = 0
+
 # 復旧・ボーナス時に施設から広がる波紋
 _RIPPLE_INITIAL_RADIUS: Final = 9
 _RIPPLE_GROWTH: Final = 0.62
@@ -65,6 +69,7 @@ class ScoreGain:
     points: int
     color: RGB
     progress: float
+    slot: int
 
     @property
     def alpha(self) -> int:
@@ -73,24 +78,43 @@ class ScoreGain:
         return _point_alpha(self.progress)
 
 
-def score_gains(turn: TurnEffects | None) -> tuple[ScoreGain, ...]:
-    """発生済みの加点を色別にまとめ、表示期間内の加点だけを返す。"""
+def score_gains(
+    turn: TurnEffects | None, *, turn_number: int = 0
+) -> tuple[ScoreGain, ...]:
+    """加点を色別にまとめ、表示の開始時に決めた位置と経過割合を返す。"""
 
     if turn is None:
         return ()
 
-    # 同じ色の加点が続く場合は、文字が重ならないように合計する
-    groups: dict[RGB, tuple[int, float]] = {}
+    # ターンごとに固定の乱数列を使い、イベントの発生順から配置を再現する。
+    # 描画頻度や既に消えた表示の有無によって、割り当てが変わらないようにする。
+    rng = Random(_SCORE_GAIN_SEED + turn_number)
+    groups: dict[RGB, tuple[int, float, int]] = {}
+
     for event in turn.shown_points:
+        # この加点の発生時刻までに消えた表示の位置を空ける
+        groups = {
+            color: (points, at, slot)
+            for color, (points, at, slot) in groups.items()
+            if event.at - at < POINT_LIFETIME
+        }
+
         color = _award_color(event)
-        points, last_at = groups.get(color, (0, event.at))
-        if event.at - last_at >= POINT_LIFETIME:
-            points = 0
-        groups[color] = points + event.award.total, event.at
+        if color in groups:
+            points, _, slot = groups[color]
+        else:
+            # 色ごとの新しい加点表示に対して、空いている位置をランダムに選ぶ
+            occupied = {slot for _, _, slot in groups.values()}
+            available = [
+                slot for slot in range(SCORE_GAIN_SLOT_COUNT) if slot not in occupied
+            ]
+            points, slot = 0, rng.choice(available)
+
+        groups[color] = points + event.award.total, event.at, slot
 
     return tuple(
-        ScoreGain(points, color, (turn.elapsed - at) / POINT_LIFETIME)
-        for color, (points, at) in groups.items()
+        ScoreGain(points, color, (turn.elapsed - at) / POINT_LIFETIME, slot)
+        for color, (points, at, slot) in groups.items()
         if turn.elapsed - at < POINT_LIFETIME
     )
 

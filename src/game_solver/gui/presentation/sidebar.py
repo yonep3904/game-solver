@@ -5,7 +5,7 @@ from typing import Final
 import arcade
 
 from ..logic import ScorePreview, TurnEffects
-from .effects import score_gains
+from .effects import SCORE_GAIN_SLOT_COUNT, score_gains
 from .interface import (
     FRAME,
     INK,
@@ -25,10 +25,17 @@ _SIDEBAR_AREA: Final = arcade.LBWH(755, 63, 309, 574)
 # 共通ラベルの座標と文字サイズ
 _SCORE_LABEL: Final = (1008, 575, 48)
 _SCORE_UNIT_LABEL: Final = (1044, 554, 24)
-_SCORE_GAIN_Y: Final = 520
-_SCORE_GAIN_RISE: Final = 7
+_SCORE_GAIN_Y: Final = 621
+_SCORE_GAIN_Y_OFFSET: Final = 3
 _SCORE_GAIN_FONT_SIZE: Final = 16
-_SCORE_GAIN_GAP: Final = 14
+_SCORE_GAIN_SLOT_WIDTH: Final = _SIDEBAR_AREA.width / SCORE_GAIN_SLOT_COUNT
+_SCORE_GAIN_POSITIONS: Final = tuple(
+    (
+        _SIDEBAR_AREA.left + _SCORE_GAIN_SLOT_WIDTH * (slot + 0.5),
+        _SCORE_GAIN_Y + _SCORE_GAIN_Y_OFFSET * (slot % 2),
+    )
+    for slot in range(SCORE_GAIN_SLOT_COUNT)
+)
 _TURN_LABEL: Final = (775, 497, 14)
 _SEED_LABEL: Final = (775, 444, 12)
 
@@ -88,7 +95,7 @@ def draw_sidebar(
 
     draw("score", str(score), *_SCORE_LABEL, INK, bold=True, anchor_x="right")
     draw("score_unit", "pt", *_SCORE_UNIT_LABEL, INK, anchor_x="right")
-    _draw_score_gains(labels, effects)
+    _draw_score_gains(labels, effects, turn)
     draw(
         "turn",
         f"TURN  {turn:0{_TURN_DIGITS}d} / {limit:0{_TURN_DIGITS}d}",
@@ -129,23 +136,24 @@ def draw_sidebar(
     )
 
 
-def _draw_score_gains(labels: Labels, effects: TurnEffects | None) -> None:
-    """スコアの下に加点を並べ、施設と同じ色で上昇・フェードさせる。"""
+def _draw_score_gains(
+    labels: Labels, effects: TurnEffects | None, turn_number: int
+) -> None:
+    """スコアの上側の割り当て位置に、加点を固定したままフェードさせる。"""
 
-    right = _SCORE_UNIT_LABEL[0]
-    for gain in reversed(score_gains(effects)):
-        label = labels.draw(
-            f"score_gain:{gain.color}",
+    for gain in score_gains(effects, turn_number=turn_number):
+        x, y = _SCORE_GAIN_POSITIONS[gain.slot]
+        labels.draw(
+            f"score_gain:{gain.slot}",
             f"+{gain.points}",
-            right,
-            _SCORE_GAIN_Y + _SCORE_GAIN_RISE * gain.progress,
+            x,
+            y,
             _SCORE_GAIN_FONT_SIZE,
             (*gain.color, gain.alpha),
             mono=True,
             bold=True,
-            anchor_x="right",
+            anchor_x="center",
         )
-        right -= label.content_width + _SCORE_GAIN_GAP
 
 
 def draw_manual_sidebar(

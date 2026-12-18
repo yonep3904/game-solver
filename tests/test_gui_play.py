@@ -28,7 +28,7 @@ from game_solver.gui.logic import (
     TurnEffects,
 )
 from game_solver.gui.logic.turn_effects import POINT_LIFETIME
-from game_solver.gui.presentation.effects import score_gains
+from game_solver.gui.presentation.effects import SCORE_GAIN_SLOT_COUNT, score_gains
 from game_solver.gui.presentation.interface import POWERED_COLOR, STORED_COLOR, VIOLET
 from game_solver.gui.presentation.lighting import Lighting
 
@@ -412,18 +412,32 @@ def test_score_gains_follow_point_events_and_group_by_color() -> None:
         POWERED_COLOR: 5,
         STORED_COLOR: 4,
     }
+    first_slots = {gain.color: gain.slot for gain in score_gains(effects)}
     effects.advance(later.at - first.at)
     assert {gain.color: gain.points for gain in score_gains(effects)} == {
         POWERED_COLOR: 13,
         STORED_COLOR: 4,
         VIOLET: 12,
     }
+    slots = {gain.color: gain.slot for gain in score_gains(effects)}
+    assert len(set(slots.values())) == len(slots)
+    assert all(0 <= slot < SCORE_GAIN_SLOT_COUNT for slot in slots.values())
+    assert all(slots[color] == slot for color, slot in first_slots.items())
+    assert score_gains(effects, turn_number=0) == score_gains(effects)
+    # ターンが変わると別の乱数列になるが、同じターンの再描画は同じ配置になる
+    turn_slots = {
+        tuple(gain.slot for gain in score_gains(effects, turn_number=turn))
+        for turn in range(1, 6)
+    }
+    assert len(turn_slots) > 1
+
     effects.advance(POINT_LIFETIME - (later.at - first.at) + 0.01)
     active = score_gains(effects)
     assert {gain.color: gain.points for gain in active} == {
         POWERED_COLOR: 13,
         VIOLET: 12,
     }
+    assert all(gain.slot == slots[gain.color] for gain in active)
     assert all(0 < gain.alpha < 250 for gain in active)
     effects.advance(POINT_LIFETIME)
     assert score_gains(effects) == ()
