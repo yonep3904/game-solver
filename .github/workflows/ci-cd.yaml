@@ -33,6 +33,8 @@ jobs:
       - name: Type-check Python
         run: bash scripts/ci.sh typecheck
       - name: Run tests
+        env:
+          PYGLET_HEADLESS: "1"
         run: bash scripts/ci.sh test
 
   web:
