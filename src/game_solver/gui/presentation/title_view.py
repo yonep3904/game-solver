@@ -64,26 +64,37 @@ _CIRCUIT_TRACE_WIDTH: Final = 3
 _CIRCUIT_NODE_RADIUS: Final = 12
 _CIRCUIT_NODE_STROKE: Final = 2
 _CIRCUIT_EDGES_PER_SECOND: Final = 1.25
-_CIRCUIT_FADE_SECONDS: Final = 0.80
+_CIRCUIT_FADE_IN_SECONDS: Final = 0.25
+_CIRCUIT_FADE_OUT_SECONDS: Final = 0.80
 _CIRCUIT_PAUSE_SECONDS: Final = 0.25
 _CIRCUIT_HEAD_RADIUS: Final = 4
-_CIRCUIT_HEAD_ALPHA: Final = 255
 
 
 def _circuit_light(elapsed: float) -> tuple[tuple[float, float], float] | None:
-    """周回中の光の座標と明るさを返す。消灯中は None を返す。"""
+    """周回中の光の座標と半径の倍率を返す。消灯中は None を返す。"""
 
     edge_count = len(_CIRCUIT_PATH) - 1
     travel_seconds = edge_count / _CIRCUIT_EDGES_PER_SECOND
-    cycle_seconds = travel_seconds + _CIRCUIT_FADE_SECONDS + _CIRCUIT_PAUSE_SECONDS
+    cycle_seconds = (
+        _CIRCUIT_FADE_IN_SECONDS
+        + travel_seconds
+        + _CIRCUIT_FADE_OUT_SECONDS
+        + _CIRCUIT_PAUSE_SECONDS
+    )
     elapsed %= cycle_seconds
 
-    # 終点に到達したら位置を固定し、フェードアウト後に短い消灯時間を設ける
+    # 始点で光を短時間だけ広げ、通常の大きさに達してから移動する
+    if elapsed < _CIRCUIT_FADE_IN_SECONDS:
+        return _CIRCUIT_PATH[0], elapsed / _CIRCUIT_FADE_IN_SECONDS
+
+    elapsed -= _CIRCUIT_FADE_IN_SECONDS
+
+    # 終点に到達したら光を収縮させ、その後に短い消灯時間を設ける
     if elapsed >= travel_seconds:
         fading = elapsed - travel_seconds
-        if fading >= _CIRCUIT_FADE_SECONDS:
+        if fading >= _CIRCUIT_FADE_OUT_SECONDS:
             return None
-        return _CIRCUIT_PATH[-1], 1 - fading / _CIRCUIT_FADE_SECONDS
+        return _CIRCUIT_PATH[-1], 1 - fading / _CIRCUIT_FADE_OUT_SECONDS
 
     # 移動中は経過時間を辺番号と辺内の進捗に分け、光の位置を補間する
     progress = elapsed * _CIRCUIT_EDGES_PER_SECOND
@@ -244,19 +255,22 @@ class TitleView(arcade.View):
                 _CIRCUIT_NODE_STROKE,
             )
 
-        # 消灯時間には光を描かず、次の周回で始点から通常の明るさで再開する
+        # 消灯時間には光を描かず、光の明るさを保ったまま大きさを変える
         light = _circuit_light(self.elapsed)
         if light is None:
             return
 
-        position, intensity = light
+        position, scale = light
+        if scale <= 0:
+            return
+
         self._halo.position = position
-        self._halo.alpha = round(_TITLE_HALO_ALPHA * intensity)
+        self._halo.scale = _TITLE_HALO_SCALE * scale
 
         ctx = self.window.ctx
         self._halo_list.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
         arcade.draw_circle_filled(
             *position,
-            _CIRCUIT_HEAD_RADIUS,
-            (*POWERED_COLOR, round(_CIRCUIT_HEAD_ALPHA * intensity)),
+            _CIRCUIT_HEAD_RADIUS * scale,
+            POWERED_COLOR,
         )
