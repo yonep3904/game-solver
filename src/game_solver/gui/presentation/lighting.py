@@ -5,7 +5,7 @@ from typing import Final
 
 from ..logic import BoardView, EmergencyDisplay, TurnEffects
 from ..logic.turn_effects import FADE_SECONDS, POINT_LIFETIME
-from .interface import POWERED_COLOR, RGB, STORED_COLOR, VIOLET
+from .interface import EMERGENCY_COLOR, POWERED_COLOR, RGB, STORED_COLOR
 
 # 演出時の点灯強度
 _PREVIEW_INTENSITY: Final = 0.43
@@ -117,7 +117,7 @@ class Lighting:
                 and event.award.bonus
                 and 0 <= elapsed - event.at < POINT_LIFETIME
             ):
-                return TileLight(VIOLET, _BONUS_INTENSITY)
+                return TileLight(EMERGENCY_COLOR, _BONUS_INTENSITY)
 
             # 消灯時のフェード演出: 通電色または蓄電色で徐々に暗くなる
             # 回転終了後、FADE_SECONDS 秒かけて強度を0まで線形に減少させる

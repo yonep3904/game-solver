@@ -22,37 +22,40 @@ from game_solver.game import (
 from ..logic import BoardView, TurnEffects
 from ..logic.board_analysis import DIRECTIONS
 from .interface import (
-    FRAME,
-    INK,
-    MINT,
-    MUTED,
-    PINK,
+    ACCENT_COLOR,
+    CURSOR_COLOR,
+    EFFECT_TEXTURE_COLOR,
+    EMERGENCY_BADGE_COLOR,
+    EMERGENCY_BADGE_TEXT_COLOR,
+    EMERGENCY_COLOR,
+    EMPTY_TILE_COLOR,
+    INACTIVE_COLOR,
+    MUTED_TEXT_COLOR,
+    NODE_BACKGROUND_COLOR,
+    OCCUPIED_TILE_COLOR,
     POWERED_COLOR,
     RGB,
-    RGBA,
     STORED_COLOR,
-    VIOLET,
+    TEXT_COLOR,
+    UNPOWERED_COLOR,
+    WARNING_COLOR,
     Labels,
 )
 from .lighting import Lighting, TileLight
 
-# 盤面の描画領域と消灯時の配線色
+# 盤面の描画領域
 BOARD_AREA: Final = arcade.LBWH(53, 65, 681, 576)
-_OFF: Final = (61, 85, 110)
 
 # 接続口のビットと、右向きを起点とした時計回りの角度
 _DIRECTIONS: Final = ((RIGHT, 0), (DOWN, 90), (LEFT, 180), (UP, 270))
 
 # 通電マスの発光スプライト
 _HALO_TEXTURE_SIZE: Final = 128
-_HALO_TEXTURE_COLOR: Final = (255, 255, 255, 255)
 _HALO_REFERENCE_SIZE: Final = 95
 _HALO_ALPHA: Final = 94
 _MAX_HALO_INTENSITY: Final = 1.5
 
 # タイルの背景色、隙間、選択枠
-_OCCUPIED_TILE_COLOR: Final[RGBA] = (22, 36, 54, 255)
-_EMPTY_TILE_COLOR: Final[RGBA] = (13, 22, 36, 255)
 _TILE_GAP: Final = 3
 _TILE_OUTLINE_INSET: Final = 6
 _LOSS_CURSOR_OUTLINE_INSET: Final = 10
@@ -67,7 +70,6 @@ _WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 # 発電所・施設の円形アイコンと接続線
 _NODE_RADIUS_RATIO: Final = 0.35
 _NODE_OUTLINE_STROKE_RATIO: Final = 0.12
-_NODE_FILL: Final = (13, 25, 39)
 _PLANT_ICON_MIN_SCALE: Final = 3
 _PLANT_ICON_SCALE_DIVISOR: Final = 3
 # 前半の頂点をマスの中心に対して反転し、180度回転対称の稲妻を作る
@@ -91,10 +93,9 @@ _EMERGENCY_BADGE_OFFSET_RATIO: Final = 0.36
 _EMERGENCY_BADGE_RADIUS_RATIO: Final = 0.22
 _EMERGENCY_BADGE_MIN_RADIUS: Final = 8
 _EMERGENCY_BADGE_SEGMENTS: Final = 32
-_EMERGENCY_BADGE_COLOR: Final = (211, 51, 67)
-_EMERGENCY_BADGE_TEXT_COLOR: Final = (255, 255, 255)
 _EMERGENCY_BADGE_CHAR_WIDTH_RATIO: Final = 0.82
 _EMERGENCY_BADGE_PADDING: Final = 2
+
 # 等倍の文字描画で生じる水平方向のずれを桁数の偶奇に応じて補正する
 _EMERGENCY_BADGE_ODD_DIGIT_X_OFFSET: Final = -0.75
 _EMERGENCY_BADGE_EVEN_DIGIT_X_OFFSET: Final = -0.25
@@ -143,7 +144,7 @@ class BoardRenderer:
         self.lamps: dict[tuple[int, int], Sprite] = {}
 
         # 発光用のテクスチャを全マスで共有する
-        halo = arcade.make_soft_circle_texture(_HALO_TEXTURE_SIZE, _HALO_TEXTURE_COLOR)
+        halo = arcade.make_soft_circle_texture(_HALO_TEXTURE_SIZE, EFFECT_TEXTURE_COLOR)
 
         for y, row in enumerate(problem.board):
             for x, cell in enumerate(row):
@@ -155,7 +156,7 @@ class BoardRenderer:
                     size,
                     cx,
                     cy,
-                    _OCCUPIED_TILE_COLOR if cell is not None else _EMPTY_TILE_COLOR,
+                    OCCUPIED_TILE_COLOR if cell is not None else EMPTY_TILE_COLOR,
                 )
                 self.backgrounds.append(background)
 
@@ -242,7 +243,7 @@ class BoardRenderer:
                 self._node(x, y, cell, light)
 
             if (x, y) == board.preview_position:
-                self._outline(x, y, MINT, _SELECTION_STROKE)
+                self._outline(x, y, ACCENT_COLOR, _SELECTION_STROKE)
                 continue
 
             # 消灯予定のマスが操作対象の場合は二重の枠で両方の状態を示す
@@ -251,14 +252,14 @@ class BoardRenderer:
                 self._outline(
                     x,
                     y,
-                    PINK,
+                    WARNING_COLOR,
                     _TILE_OUTLINE_STROKE,
                     inset=_LOSS_CURSOR_OUTLINE_INSET
                     if is_cursor
                     else _TILE_OUTLINE_INSET,
                 )
             if is_cursor:
-                self._outline(x, y, MUTED, _TILE_OUTLINE_STROKE)
+                self._outline(x, y, CURSOR_COLOR, _TILE_OUTLINE_STROKE)
 
     def _outline(
         self,
@@ -279,7 +280,7 @@ class BoardRenderer:
         """接続口のマスクと表示角度に合わせて配線を配置する。"""
 
         cx, cy = self.center(x, y)
-        color = _mix(_OFF, light.color, light.intensity)
+        color = _mix(UNPOWERED_COLOR, light.color, light.intensity)
 
         for sprite, (bit, degrees) in zip(self.wires[x, y], _DIRECTIONS, strict=True):
             sprite.visible = bool(mask & bit)
@@ -319,7 +320,7 @@ class BoardRenderer:
         cx, cy = self.center(x, y)
         radius = self.cell_size * _NODE_RADIUS_RATIO
         stroke = min(_WIRE_WIDTH, self.cell_size * _NODE_OUTLINE_STROKE_RATIO)
-        color = _mix(_OFF, light.color, light.intensity)
+        color = _mix(UNPOWERED_COLOR, light.color, light.intensity)
 
         # 通電中の隣接配線に向けてアイコンからマス境界まで接続線を描く
         if self.lighting.board.power_diff[y][x].is_powered():
@@ -337,12 +338,12 @@ class BoardRenderer:
                         cy,
                         cx + dx * self.cell_size / 2,
                         cy - dy * self.cell_size / 2,
-                        _mix(_OFF, wire_light.color, wire_light.intensity),
+                        _mix(UNPOWERED_COLOR, wire_light.color, wire_light.intensity),
                         _WIRE_WIDTH,
                     )
 
         # 円形のアイコンに発電所の稲妻または施設の基本点を載せる
-        arcade.draw_circle_filled(cx, cy, radius, _NODE_FILL)
+        arcade.draw_circle_filled(cx, cy, radius, NODE_BACKGROUND_COLOR)
         if isinstance(cell, BatteryFacility):
             self._battery_ring(x, y, radius, stroke, cell.capacity, color)
         else:
@@ -362,7 +363,7 @@ class BoardRenderer:
             cx,
             cy,
             max(_FACILITY_FONT_MIN, self.cell_size * _FACILITY_FONT_RATIO),
-            INK if light.intensity else MUTED,
+            TEXT_COLOR if light.intensity else MUTED_TEXT_COLOR,
             mono=True,
             bold=True,
             anchor_x="center",
@@ -404,7 +405,7 @@ class BoardRenderer:
             cx + self.cell_size * _EMERGENCY_BONUS_X_RATIO,
             cy - self.cell_size * _EMERGENCY_BONUS_Y_RATIO,
             size,
-            VIOLET,
+            EMERGENCY_COLOR,
             mono=True,
             bold=True,
             anchor_x="right",
@@ -430,20 +431,20 @@ class BoardRenderer:
         extension = half_width - radius
         if extension > 0:
             arcade.draw_rect_filled(
-                arcade.XYWH(bx, by, extension * 2, radius * 2), _EMERGENCY_BADGE_COLOR
+                arcade.XYWH(bx, by, extension * 2, radius * 2), EMERGENCY_BADGE_COLOR
             )
             arcade.draw_circle_filled(
                 bx - extension,
                 by,
                 radius,
-                _EMERGENCY_BADGE_COLOR,
+                EMERGENCY_BADGE_COLOR,
                 num_segments=_EMERGENCY_BADGE_SEGMENTS,
             )
         arcade.draw_circle_filled(
             bx + extension,
             by,
             radius,
-            _EMERGENCY_BADGE_COLOR,
+            EMERGENCY_BADGE_COLOR,
             num_segments=_EMERGENCY_BADGE_SEGMENTS,
         )
 
@@ -458,7 +459,7 @@ class BoardRenderer:
             bx + text_x_offset,
             by,
             size,
-            _EMERGENCY_BADGE_TEXT_COLOR,
+            EMERGENCY_BADGE_TEXT_COLOR,
             mono=True,
             bold=True,
             anchor_x="center",
@@ -488,9 +489,9 @@ class BoardRenderer:
                 cy,
                 radius * 2,
                 radius * 2,
-                color if index < charge else FRAME,
+                color if index < charge else INACTIVE_COLOR,
                 end - sector + gap / 2,
                 end - gap / 2,
                 num_segments=max(128, capacity * 32),
             )
-        arcade.draw_circle_filled(cx, cy, radius - stroke, _NODE_FILL)
+        arcade.draw_circle_filled(cx, cy, radius - stroke, NODE_BACKGROUND_COLOR)

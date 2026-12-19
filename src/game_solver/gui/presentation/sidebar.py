@@ -7,12 +7,13 @@ import arcade
 from ..logic import ScorePreview, TurnEffects
 from .effects import SCORE_GAIN_SLOT_COUNT, score_gains
 from .interface import (
-    FRAME,
-    INK,
-    MINT,
-    MUTED,
-    PANEL,
+    ACCENT_COLOR,
+    BORDER_COLOR,
+    INACTIVE_COLOR,
+    MUTED_TEXT_COLOR,
+    PANEL_COLOR,
     SEED_DISPLAY_LIMIT,
+    TEXT_COLOR,
     Labels,
     Shortcut,
     draw_shortcut_row,
@@ -93,17 +94,17 @@ def draw_sidebar(
 
     draw = labels.draw
 
-    arcade.draw_rect_filled(_SIDEBAR_AREA, PANEL)
-    arcade.draw_rect_outline(_SIDEBAR_AREA, FRAME)
+    arcade.draw_rect_filled(_SIDEBAR_AREA, PANEL_COLOR)
+    arcade.draw_rect_outline(_SIDEBAR_AREA, BORDER_COLOR)
 
-    draw("score", str(score), *_SCORE_LABEL, INK, bold=True, anchor_x="right")
-    draw("score_unit", "pt", *_SCORE_UNIT_LABEL, INK, anchor_x="right")
+    draw("score", str(score), *_SCORE_LABEL, TEXT_COLOR, bold=True, anchor_x="right")
+    draw("score_unit", "pt", *_SCORE_UNIT_LABEL, TEXT_COLOR, anchor_x="right")
     _draw_score_gains(labels, effects, turn)
     draw(
         "turn",
         f"TURN  {turn:0{_TURN_DIGITS}d} / {limit:0{_TURN_DIGITS}d}",
         *_TURN_LABEL,
-        MINT,
+        ACCENT_COLOR,
         mono=True,
     )
 
@@ -113,7 +114,7 @@ def draw_sidebar(
         _TURN_BAR_Y,
         _TURN_BAR_X + _TURN_BAR_LENGTH,
         _TURN_BAR_Y,
-        FRAME,
+        INACTIVE_COLOR,
         _TURN_BAR_STROKE,
     )
     arcade.draw_line(
@@ -121,7 +122,7 @@ def draw_sidebar(
         _TURN_BAR_Y,
         _TURN_BAR_X + _TURN_BAR_LENGTH * turn / limit,
         _TURN_BAR_Y,
-        MINT,
+        ACCENT_COLOR,
         _TURN_BAR_STROKE,
     )
 
@@ -129,7 +130,7 @@ def draw_sidebar(
         "seed",
         f"SEED  {str(seed)[:SEED_DISPLAY_LIMIT]}",
         *_SEED_LABEL,
-        MUTED,
+        MUTED_TEXT_COLOR,
         mono=True,
     )
 
@@ -173,17 +174,20 @@ def draw_manual_sidebar(
         "gain",
         f"GAIN  {gain:+d} pt",
         *_GAIN_LABEL,
-        MUTED if rotation_gain is None else MINT,
+        MUTED_TEXT_COLOR if rotation_gain is None else ACCENT_COLOR,
         mono=True,
     )
 
     if is_animating:
-        draw("status", "Powering the grid…", *_MANUAL_STATUS_LABEL, MINT)
+        draw("status", "Powering the grid…", *_MANUAL_STATUS_LABEL, ACCENT_COLOR)
 
     # 操作案内は選択中や確定演出中も同じ位置に表示する
     draw("help", "Move with the arrow keys or mouse.", *_UPPER_HINT_LABEL)
     draw(
-        "help_cycle", "Click or press Tab to rotate a wire.", *_LOWER_HINT_LABEL, MUTED
+        "help_cycle",
+        "Click or press Tab to rotate a wire.",
+        *_LOWER_HINT_LABEL,
+        MUTED_TEXT_COLOR,
     )
 
 
@@ -191,4 +195,4 @@ def draw_replay_sidebar(labels: Labels, solver_name: str) -> None:
     """再生中のソルバ名と自動再生の案内を描く。"""
 
     labels.draw("solver", solver_name[:_SOLVER_NAME_LIMIT], *_SOLVER_LABEL)
-    labels.draw("auto", "Auto playing…", *_REPLAY_STATUS_LABEL, MUTED)
+    labels.draw("auto", "Auto playing…", *_REPLAY_STATUS_LABEL, MUTED_TEXT_COLOR)

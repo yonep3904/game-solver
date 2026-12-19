@@ -12,35 +12,75 @@ HEIGHT: Final = 730
 WINDOW_SCALE: Final = 1.0
 SEED_DISPLAY_LIMIT: Final = 24
 
-MINT: Final = (94, 246, 200)
-AMBER: Final = (255, 186, 92)
-VIOLET: Final = (216, 155, 255)
-PINK: Final = (255, 118, 136)
-
-NIGHT: Final = (9, 14, 27)
-PANEL: Final = (17, 27, 45)
-FRAME: Final = (44, 68, 91)
-INK: Final = (235, 244, 255)
-MUTED: Final = (151, 175, 197)
-POWERED_COLOR: Final = MINT
-STORED_COLOR: Final = AMBER
-
-FONT: Final = ("Noto Sans CJK JP", "DejaVu Sans", "Arial")
-MONO: Final = ("DejaVu Sans Mono", "Courier New")
-
 type RGB = tuple[int, int, int]
 type RGBA = tuple[int, int, int, int]
 type Shortcut = tuple[str, str, str]  # 識別子、操作名、キー表記
 
 
+class _Color:
+    """テーマカラーを定義するための具体色のパレット。"""
+
+    MINT: Final[RGB] = (94, 246, 200)
+    AMBER: Final[RGB] = (255, 186, 92)
+    VIOLET: Final[RGB] = (216, 155, 255)
+    PINK: Final[RGB] = (255, 118, 136)
+    RED: Final[RGB] = (211, 51, 67)
+    WHITE: Final[RGB] = (255, 255, 255)
+
+    NIGHT: Final[RGB] = (9, 14, 27)
+    PANEL: Final[RGB] = (17, 27, 45)
+    FRAME: Final[RGB] = (44, 68, 91)
+    INK: Final[RGB] = (235, 244, 255)
+    MUTED: Final[RGB] = (151, 175, 197)
+
+
+# 画面全体で共通のテーマカラー
+BACKGROUND_COLOR: Final[RGB] = _Color.NIGHT
+PANEL_COLOR: Final[RGB] = _Color.PANEL
+BORDER_COLOR: Final[RGB] = _Color.FRAME
+TEXT_COLOR: Final[RGB] = _Color.INK
+MUTED_TEXT_COLOR: Final[RGB] = _Color.MUTED
+ACCENT_COLOR: Final[RGB] = _Color.MINT
+WARNING_COLOR: Final[RGB] = _Color.PINK
+INACTIVE_COLOR: Final[RGB] = BORDER_COLOR
+BACKGROUND_GRID_COLOR: Final[RGB] = (13, 22, 37)
+
+# ボタンの配色
+PRIMARY_BUTTON_TEXT_COLOR: Final[RGB] = BACKGROUND_COLOR
+PRIMARY_BUTTON_HOVER_COLOR: Final[RGB] = (160, 255, 226)
+SECONDARY_BUTTON_HOVER_COLOR: Final[RGB] = (31, 57, 73)
+
+# 施設や配線の状態・加点演出で共通の色
+POWERED_COLOR: Final[RGB] = ACCENT_COLOR
+STORED_COLOR: Final[RGB] = _Color.AMBER
+EMERGENCY_COLOR: Final[RGB] = _Color.VIOLET
+UNPOWERED_COLOR: Final[RGB] = (61, 85, 110)
+CURSOR_COLOR: Final[RGB] = MUTED_TEXT_COLOR
+
+# 盤面や施設の背景、緊急施設の締め切りバッジ
+OCCUPIED_TILE_COLOR: Final[RGBA] = (22, 36, 54, 255)
+EMPTY_TILE_COLOR: Final[RGBA] = (13, 22, 36, 255)
+NODE_BACKGROUND_COLOR: Final[RGB] = (13, 25, 39)
+EMERGENCY_BADGE_COLOR: Final[RGB] = _Color.RED
+EMERGENCY_BADGE_TEXT_COLOR: Final[RGB] = _Color.WHITE
+
+# 発光用テクスチャ・光の先端・タイトルの回路図の色
+EFFECT_TEXTURE_COLOR: Final[RGBA] = (*_Color.WHITE, 255)
+PULSE_HEAD_COLOR: Final[RGB] = TEXT_COLOR
+TITLE_CIRCUIT_GLOW_COLOR: Final[RGB] = (20, 51, 61)
+TITLE_CIRCUIT_TRACE_COLOR: Final[RGB] = (48, 146, 130)
+
+# リザルト画面で盤面を暗くする半透明の色
+RESULT_OVERLAY_COLOR: Final[RGBA] = (5, 9, 21, 201)
+
+FONT: Final = ("Noto Sans CJK JP", "DejaVu Sans", "Arial")
+MONO: Final = ("DejaVu Sans Mono", "Courier New")
+
 _BUTTON_FONT_SIZE: Final = 12
 _BUTTON_BORDER_WIDTH: Final = 1
 _OPAQUE_ALPHA: Final = 255
-_PRIMARY_HOVER: Final = (160, 255, 226)
-_SECONDARY_HOVER: Final = (31, 57, 73)
 _GRID_FIRST_Y: Final = 24
 _GRID_SPACING: Final = 26
-_GRID_COLOR: Final = (13, 22, 37)
 _GUIDE_INSET: Final = 38
 _GUIDE_ROWS: Final = (662, 42)
 
@@ -78,7 +118,7 @@ class Labels:
         x: float,
         y: float,
         size: float,
-        color: RGB | RGBA = INK,
+        color: RGB | RGBA = TEXT_COLOR,
         *,
         mono: bool = False,
         bold: bool = False,
@@ -121,22 +161,22 @@ def draw_shortcut(
         right,
         y,
         _SHORTCUT_ACTION_SIZE,
-        MUTED,
+        MUTED_TEXT_COLOR,
         anchor_x="right",
     )
     width = len(binding) * _SHORTCUT_KEY_CHAR_WIDTH + 2 * _SHORTCUT_KEY_PADDING
     left = right - label.content_width - _SHORTCUT_LABEL_GAP - width
     cap = arcade.LBWH(left, y - _SHORTCUT_KEY_HEIGHT / 2, width, _SHORTCUT_KEY_HEIGHT)
 
-    arcade.draw_rect_filled(cap, PANEL)
-    arcade.draw_rect_outline(cap, FRAME)
+    arcade.draw_rect_filled(cap, PANEL_COLOR)
+    arcade.draw_rect_outline(cap, BORDER_COLOR)
     labels.draw(
         f"{key}_key",
         binding,
         cap.x,
         y,
         _SHORTCUT_KEY_SIZE,
-        INK,
+        TEXT_COLOR,
         mono=True,
         bold=True,
         anchor_x="center",
@@ -176,23 +216,23 @@ def add_button(
         for state, text, background, border in (
             (
                 "normal",
-                NIGHT if primary else INK,
-                MINT if primary else PANEL,
-                MINT if primary else FRAME,
+                PRIMARY_BUTTON_TEXT_COLOR if primary else TEXT_COLOR,
+                ACCENT_COLOR if primary else PANEL_COLOR,
+                ACCENT_COLOR if primary else BORDER_COLOR,
             ),
             (
                 "hover",
-                NIGHT if primary else INK,
-                _PRIMARY_HOVER if primary else _SECONDARY_HOVER,
-                MINT,
+                PRIMARY_BUTTON_TEXT_COLOR if primary else TEXT_COLOR,
+                PRIMARY_BUTTON_HOVER_COLOR if primary else SECONDARY_BUTTON_HOVER_COLOR,
+                ACCENT_COLOR,
             ),
             (
                 "press",
-                NIGHT if primary else INK,
-                MINT if primary else _SECONDARY_HOVER,
-                MINT,
+                PRIMARY_BUTTON_TEXT_COLOR if primary else TEXT_COLOR,
+                ACCENT_COLOR if primary else SECONDARY_BUTTON_HOVER_COLOR,
+                ACCENT_COLOR,
             ),
-            ("disabled", MUTED, PANEL, FRAME),
+            ("disabled", MUTED_TEXT_COLOR, PANEL_COLOR, BORDER_COLOR),
         )
     }
 
@@ -218,10 +258,10 @@ def add_button(
 def backdrop() -> None:
     """夜の監視画面を想定した背景とガイドを描く。"""
 
-    arcade.draw_rect_filled(arcade.LBWH(0, 0, WIDTH, HEIGHT), NIGHT)
+    arcade.draw_rect_filled(arcade.LBWH(0, 0, WIDTH, HEIGHT), BACKGROUND_COLOR)
 
     for y in range(_GRID_FIRST_Y, HEIGHT, _GRID_SPACING):
-        arcade.draw_line(0, y, WIDTH, y, _GRID_COLOR)
+        arcade.draw_line(0, y, WIDTH, y, BACKGROUND_GRID_COLOR)
 
     for y in _GUIDE_ROWS:
-        arcade.draw_line(_GUIDE_INSET, y, WIDTH - _GUIDE_INSET, y, FRAME)
+        arcade.draw_line(_GUIDE_INSET, y, WIDTH - _GUIDE_INSET, y, BORDER_COLOR)

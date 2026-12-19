@@ -9,11 +9,16 @@ from arcade import Sprite, SpriteList
 
 from ..logic import BoardSettings, ManualPlay
 from .interface import (
-    FRAME,
-    MINT,
-    MUTED,
-    PANEL,
-    PINK,
+    ACCENT_COLOR,
+    BORDER_COLOR,
+    EFFECT_TEXTURE_COLOR,
+    INACTIVE_COLOR,
+    MUTED_TEXT_COLOR,
+    PANEL_COLOR,
+    POWERED_COLOR,
+    TITLE_CIRCUIT_GLOW_COLOR,
+    TITLE_CIRCUIT_TRACE_COLOR,
+    WARNING_COLOR,
     Labels,
     add_button,
     backdrop,
@@ -41,7 +46,6 @@ _START_SHORTCUT_POSITION: Final = (207, 22)
 
 # 回路図を流れる光のスプライト
 _TITLE_HALO_TEXTURE_SIZE: Final = 128
-_TITLE_HALO_COLOR: Final = (255, 255, 255, 255)
 _TITLE_HALO_SCALE: Final = 1.8
 _TITLE_HALO_ALPHA: Final = 130
 
@@ -55,9 +59,7 @@ _CIRCUIT_BRANCHES: Final = (
 )
 
 # 回路図の線幅・配色と、光が移動する速さ
-_CIRCUIT_GLOW_COLOR: Final = (20, 51, 61)
 _CIRCUIT_GLOW_WIDTH: Final = 18
-_CIRCUIT_TRACE_COLOR: Final = (48, 146, 130)
 _CIRCUIT_TRACE_WIDTH: Final = 3
 _CIRCUIT_NODE_RADIUS: Final = 12
 _CIRCUIT_NODE_STROKE: Final = 2
@@ -89,11 +91,11 @@ class TitleView(arcade.View):
         self._halo_list: SpriteList[Sprite] = SpriteList()
         self._halo = Sprite(
             arcade.make_soft_circle_texture(
-                _TITLE_HALO_TEXTURE_SIZE, _TITLE_HALO_COLOR
+                _TITLE_HALO_TEXTURE_SIZE, EFFECT_TEXTURE_COLOR
             ),
             scale=_TITLE_HALO_SCALE,
         )
-        self._halo.color = MINT
+        self._halo.color = POWERED_COLOR
         self._halo.alpha = _TITLE_HALO_ALPHA
         self._halo_list.append(self._halo)
 
@@ -164,24 +166,24 @@ class TitleView(arcade.View):
 
         draw = self.labels.draw
         draw("title_a", "GRID", *_TITLE_FIRST_LINE, bold=True)
-        draw("title_b", "RESTORE", *_TITLE_SECOND_LINE, MINT, bold=True)
+        draw("title_b", "RESTORE", *_TITLE_SECOND_LINE, ACCENT_COLOR, bold=True)
         draw(
             "purpose",
             "Rotate the wires. Bring the city back online.",
             *_DESCRIPTION_LABEL,
-            MUTED,
+            MUTED_TEXT_COLOR,
         )
 
         # 入力欄の枠、現在の入力値、入力エラーを描く
-        draw("seed_label", "BOARD SEED", *_SEED_HEADING, MUTED, mono=True)
+        draw("seed_label", "BOARD SEED", *_SEED_HEADING, MUTED_TEXT_COLOR, mono=True)
 
         field = _SEED_FIELD
-        arcade.draw_rect_filled(field, PANEL)
-        arcade.draw_rect_outline(field, FRAME)
+        arcade.draw_rect_filled(field, PANEL_COLOR)
+        arcade.draw_rect_outline(field, BORDER_COLOR)
         draw("seed", self.seed or "Random if empty", *_SEED_LABEL, mono=True)
 
         if self.error:
-            draw("error", self.error, *_ERROR_LABEL, PINK)
+            draw("error", self.error, *_ERROR_LABEL, WARNING_COLOR)
 
         self._draw_circuit()
         draw_shortcut(
@@ -194,20 +196,24 @@ class TitleView(arcade.View):
 
         nodes = _CIRCUIT_PATH
         for (x1, y1), (x2, y2) in pairwise(nodes):
-            arcade.draw_line(x1, y1, x2, y2, _CIRCUIT_GLOW_COLOR, _CIRCUIT_GLOW_WIDTH)
-            arcade.draw_line(x1, y1, x2, y2, _CIRCUIT_TRACE_COLOR, _CIRCUIT_TRACE_WIDTH)
+            arcade.draw_line(
+                x1, y1, x2, y2, TITLE_CIRCUIT_GLOW_COLOR, _CIRCUIT_GLOW_WIDTH
+            )
+            arcade.draw_line(
+                x1, y1, x2, y2, TITLE_CIRCUIT_TRACE_COLOR, _CIRCUIT_TRACE_WIDTH
+            )
 
         for x1, y1, x2, y2 in _CIRCUIT_BRANCHES:
-            arcade.draw_line(x1, y1, x2, y2, FRAME, _CIRCUIT_TRACE_WIDTH)
+            arcade.draw_line(x1, y1, x2, y2, INACTIVE_COLOR, _CIRCUIT_TRACE_WIDTH)
 
         # 主経路の節と分岐の端点に丸い接点を描く
         for x, y in (*nodes, *_CIRCUIT_BRANCH_ENDS):
-            arcade.draw_circle_filled(x, y, _CIRCUIT_NODE_RADIUS, PANEL)
+            arcade.draw_circle_filled(x, y, _CIRCUIT_NODE_RADIUS, PANEL_COLOR)
             arcade.draw_circle_outline(
                 x,
                 y,
                 _CIRCUIT_NODE_RADIUS,
-                MINT if (x, y) in nodes else FRAME,
+                POWERED_COLOR if (x, y) in nodes else INACTIVE_COLOR,
                 _CIRCUIT_NODE_STROKE,
             )
 
@@ -223,4 +229,6 @@ class TitleView(arcade.View):
 
         ctx = self.window.ctx
         self._halo_list.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
-        arcade.draw_circle_filled(*self._halo.position, _CIRCUIT_HEAD_RADIUS, MINT)
+        arcade.draw_circle_filled(
+            *self._halo.position, _CIRCUIT_HEAD_RADIUS, POWERED_COLOR
+        )

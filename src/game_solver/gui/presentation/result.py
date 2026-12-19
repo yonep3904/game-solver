@@ -4,14 +4,22 @@ from typing import Final
 
 import arcade
 
-from .interface import HEIGHT, MINT, MUTED, PANEL, SEED_DISPLAY_LIMIT, WIDTH, Labels
+from .interface import (
+    ACCENT_COLOR,
+    HEIGHT,
+    MUTED_TEXT_COLOR,
+    PANEL_COLOR,
+    RESULT_OVERLAY_COLOR,
+    SEED_DISPLAY_LIMIT,
+    WIDTH,
+    Labels,
+)
 
 # リザルトで使うボタンの位置と大きさ
 RETRY_BUTTON_AREA: Final = arcade.LBWH(325, 209, 210, 46)
 TITLE_BUTTON_AREA: Final = arcade.LBWH(557, 209, 210, 46)
 
 # 盤面を暗くするオーバーレイと結果パネルの枠
-_RESULT_BACKDROP: Final = (5, 9, 21, 201)
 _RESULT_AREA: Final = arcade.LBWH(290, 174, 520, 386)
 _RESULT_STROKE: Final = 2
 
@@ -31,10 +39,10 @@ def draw_result(labels: Labels, *, seed: int, score: int, turns: int) -> None:
     """結果の背景、得点、ターン数と seed を描く。"""
 
     # 最終盤面を背後に残し、半透明の幕と結果パネルを重ねる
-    arcade.draw_rect_filled(arcade.LBWH(0, 0, WIDTH, HEIGHT), _RESULT_BACKDROP)
+    arcade.draw_rect_filled(arcade.LBWH(0, 0, WIDTH, HEIGHT), RESULT_OVERLAY_COLOR)
     box = _RESULT_AREA
-    arcade.draw_rect_filled(box, PANEL)
-    arcade.draw_rect_outline(box, MINT, _RESULT_STROKE)
+    arcade.draw_rect_filled(box, PANEL_COLOR)
+    arcade.draw_rect_outline(box, ACCENT_COLOR, _RESULT_STROKE)
 
     # 見出しと最終得点を中央に置き、その下にプレイ情報を表示する
     draw = labels.draw
@@ -43,7 +51,7 @@ def draw_result(labels: Labels, *, seed: int, score: int, turns: int) -> None:
         "SHIFT COMPLETE",
         _RESULT_AREA.x,
         *_RESULT_HEADING,
-        MINT,
+        ACCENT_COLOR,
         mono=True,
         anchor_x="center",
     )
@@ -62,7 +70,7 @@ def draw_result(labels: Labels, *, seed: int, score: int, turns: int) -> None:
         f"{turns} {turn_label}  /  Seed {str(seed)[:SEED_DISPLAY_LIMIT]}",
         _RESULT_AREA.x,
         *_RESULT_DETAIL,
-        MUTED,
+        MUTED_TEXT_COLOR,
         mono=True,
         anchor_x="center",
     )
@@ -84,7 +92,7 @@ def draw_replay_result(labels: Labels, solver_name: str, elapsed_sec: float) -> 
         f"Solve time  {elapsed_sec:.{_SOLVE_TIME_DECIMALS}f} s",
         _RESULT_AREA.x,
         *_SOLVE_TIME_LABEL,
-        MINT,
+        ACCENT_COLOR,
         mono=True,
         anchor_x="center",
     )

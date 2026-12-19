@@ -11,11 +11,18 @@ from arcade.particles import EmitBurst, Emitter, FadeParticle
 from ..logic import PointEvent, TurnEffects
 from ..logic.turn_effects import POINT_LIFETIME
 from .board import BoardRenderer
-from .interface import INK, POWERED_COLOR, RGB, STORED_COLOR, VIOLET, Labels
+from .interface import (
+    EFFECT_TEXTURE_COLOR,
+    EMERGENCY_COLOR,
+    POWERED_COLOR,
+    PULSE_HEAD_COLOR,
+    RGB,
+    STORED_COLOR,
+    Labels,
+)
 
 # 施設から放出する粒子の見た目、寿命、放出数
 _SPARK_TEXTURE_SIZE: Final = 24
-_SPARK_TEXTURE_COLOR: Final = (255, 255, 255, 255)
 _SPARK_SPEED_RANGE: Final = (0.7, 2.4)
 _SPARK_LIFETIME_RANGE: Final = (0.20, 0.43)
 _SPARK_SCALE_RANGE: Final = (0.28, 0.58)
@@ -52,7 +59,7 @@ def _award_color(event: PointEvent) -> RGB:
     """得点の種類が読み取れる色を返す。"""
 
     if event.award.bonus:
-        return VIOLET
+        return EMERGENCY_COLOR
     return STORED_COLOR if event.award.battery else POWERED_COLOR
 
 
@@ -128,7 +135,7 @@ class BoardEffects:
         self.labels = Labels()
         self._rng = Random()
         self._spark = arcade.make_soft_circle_texture(
-            _SPARK_TEXTURE_SIZE, _SPARK_TEXTURE_COLOR
+            _SPARK_TEXTURE_SIZE, EFFECT_TEXTURE_COLOR
         )
         self._emitters: list[Emitter] = []
 
@@ -204,7 +211,10 @@ class BoardEffects:
                     x1, y1, x2, y2, (*POWERED_COLOR, round(alpha * fade)), width
                 )
             arcade.draw_circle_filled(
-                x2, y2, _PULSE_HEAD_RADIUS, (*INK, round(_PULSE_HEAD_ALPHA * fade))
+                x2,
+                y2,
+                _PULSE_HEAD_RADIUS,
+                (*PULSE_HEAD_COLOR, round(_PULSE_HEAD_ALPHA * fade)),
             )
 
     def _draw_points(self, turn: TurnEffects) -> None:

@@ -10,7 +10,14 @@ from ..logic import BoardView, PointEvent
 from ..logic.play_progress import PlayProgress
 from .board import BoardRenderer
 from .effects import BoardEffects
-from .interface import MUTED, Labels, Shortcut, add_button, backdrop, create_ui_manager
+from .interface import (
+    MUTED_TEXT_COLOR,
+    Labels,
+    Shortcut,
+    add_button,
+    backdrop,
+    create_ui_manager,
+)
 from .result import RETRY_BUTTON_AREA, draw_result
 from .sidebar import draw_sidebar
 
@@ -215,7 +222,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             case _:
                 return
 
-        self.labels.draw("detail", caption, *_DETAIL_LABEL, MUTED)
+        self.labels.draw("detail", caption, *_DETAIL_LABEL, MUTED_TEXT_COLOR)
 
     def _on_result_escape(self) -> None:
         """リザルトで Escape が押されたときの画面操作を行う。"""

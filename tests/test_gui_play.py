@@ -29,7 +29,11 @@ from game_solver.gui.logic import (
 )
 from game_solver.gui.logic.turn_effects import POINT_LIFETIME
 from game_solver.gui.presentation.effects import SCORE_GAIN_SLOT_COUNT, score_gains
-from game_solver.gui.presentation.interface import POWERED_COLOR, STORED_COLOR, VIOLET
+from game_solver.gui.presentation.interface import (
+    EMERGENCY_COLOR,
+    POWERED_COLOR,
+    STORED_COLOR,
+)
 from game_solver.gui.presentation.lighting import Lighting
 
 
@@ -419,7 +423,7 @@ def test_score_gains_follow_point_events_with_independent_slots() -> None:
         (POWERED_COLOR, 5),
         (STORED_COLOR, 4),
         (POWERED_COLOR, 8),
-        (VIOLET, 12),
+        (EMERGENCY_COLOR, 12),
     }
     slots = {gain.index: gain.slot for gain in gains}
     assert len(set(slots.values())) == len(slots)
@@ -438,7 +442,7 @@ def test_score_gains_follow_point_events_with_independent_slots() -> None:
     active = score_gains(effects)
     assert {gain.color: gain.points for gain in active} == {
         POWERED_COLOR: 8,
-        VIOLET: 12,
+        EMERGENCY_COLOR: 12,
     }
     assert all(gain.slot == slots[gain.index] for gain in active)
     assert all(0 < gain.alpha < 250 for gain in active)
