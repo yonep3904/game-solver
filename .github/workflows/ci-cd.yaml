@@ -22,6 +22,14 @@ jobs:
           uv tool install clang-format==23.1.5
           uv tool install clang-tidy==23.1.6
           uv tool dir --bin >> "$GITHUB_PATH"
+      - name: Install graphics libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 \
+            libegl-mesa0 \
+            libgl1 \
+            libgl1-mesa-dri
       - name: Set up dependencies
         run: bash scripts/ci.sh setup
       - name: Build native extension
@@ -33,8 +41,10 @@ jobs:
       - name: Type-check Python
         run: bash scripts/ci.sh typecheck
       - name: Run tests
+        env:
+          PYGLET_HEADLESS: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
         run: bash scripts/ci.sh test
-
   web:
     runs-on: ubuntu-24.04
     steps:

@@ -1,7 +1,10 @@
 """配線ゲームとソルバ再生の Arcade 版を起動する。"""
 
+import io
 import sys
+import warnings
 from argparse import ArgumentParser, Namespace
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from game_solver.gui import BoardSettings, solve
@@ -22,7 +25,26 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
 def main(args: Namespace) -> int:
     """指定に応じて手動プレイかソルバ再生を開始する。"""
 
-    from game_solver.gui.presentation import run_game, run_visualizer
+    # GUI ライブラリの既知の警告を抑制する
+    stdout = io.StringIO()
+
+    with warnings.catch_warnings(), redirect_stdout(stdout):
+        warnings.filterwarnings(
+            "ignore",
+            message=r"FFmpeg release version not found\.",
+            category=UserWarning,
+            module=r"pyglet\.media\.codecs",
+        )
+
+        from game_solver.gui import (
+            run_game,
+            run_visualizer,
+        )
+
+    # PyMunk に関する警告以外の標準出力は維持する
+    for line in stdout.getvalue().splitlines(keepends=True):
+        if not line.startswith("WARNING: Running without PyMunk."):
+            print(line, end="")
 
     if args.solver is None:
         run_game(args.seed)
