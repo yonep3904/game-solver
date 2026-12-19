@@ -7,7 +7,7 @@ import importlib.util
 import sys
 import tokenize
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from inspect import isabstract
 from pathlib import Path
 
@@ -36,6 +36,38 @@ def read_solver_name(path: Path) -> str | None:
         return None
 
     return docstring.strip() or None
+
+
+def validate_solver_names(paths: Iterable[Path]) -> dict[Path, str]:
+    """提出モジュールのチーム名を検証し、全ファイルのエラーをまとめて報告する。"""
+
+    names: dict[Path, str] = {}
+    by_name: dict[str, list[Path]] = {}
+    errors: list[str] = []
+    for path in paths:
+        try:
+            name = read_solver_name(path)
+        except (OSError, SyntaxError, UnicodeError) as exc:
+            errors.append(f"{path}: {exc}")
+            continue
+
+        if name is None:
+            errors.append(f"Missing solver name: {path}")
+            continue
+
+        names[path] = name
+        by_name.setdefault(name, []).append(path)
+
+    for name, modules in by_name.items():
+        if len(modules) > 1:
+            errors.append(
+                f"Duplicate solver name {name!r}: {', '.join(map(str, modules))}"
+            )
+
+    if errors:
+        raise ValueError("\n".join(errors))
+
+    return names
 
 
 def load_solver[ProblemT, ActionT](

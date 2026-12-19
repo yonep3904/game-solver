@@ -16,6 +16,7 @@
 | [`play_gui.py`](play_gui.py) | ネイティブ GUI で遊ぶ |
 | [`visualize_solver.py`](visualize_solver.py) | ソルバーの操作列をネイティブ GUI で再生する |
 | [`arena.py`](arena.py) | 同じ盤面で複数のソルバーを比較する |
+| [`competition.py`](competition.py) | 運営者向けのチーム名検証・公式戦の実行・再開 |
 | [`solvers/`](solvers/) | 参加者がソルバーを書くためのひな形 |
 | [`src/game_solver/`](src/game_solver/) | Python パッケージ。参加者向けの型と公式ゲームエンジンを提供する |
 | [`docs/`](docs/) | 課題要件、設計、参加者向けドキュメント
@@ -60,6 +61,17 @@ uv run python play_cui.py --seed 0
 ```sh
 uv run python arena.py solvers/my_solver.py -n 5
 ```
+
+## 本戦の運営
+
+提出ファイルのチーム名を検証してから、共通の seed 群で公式戦を実行します。
+
+```sh
+uv run python competition.py validate submissions/team_a.py submissions/team_b.py
+uv run python competition.py run submissions/team_a.py submissions/team_b.py -n 100 --seed-start 1000 --csv results.csv
+```
+
+公式戦では1試合が完了するたびに CSV に記録します。中断した場合は同じ引数に `--resume` を追加し、記録済みの試合をスキップして再開できます。別のチームや seed の試合を追加する場合は `--append` を指定します。既存のチーム名・seed の組と重なる場合は実行前にエラーになります。
 
 ## ドキュメント
 

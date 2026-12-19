@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import sys
 from argparse import ArgumentParser, Namespace
+from csv import Error as CsvError
 from math import isfinite
 from pathlib import Path
 
-from game_solver.core import run_arena
+from game_solver.core import MatchRecords, run_arena
 from game_solver.game import Game, Solver
 from game_solver.game.codec import WiringActionCodec
 from game_solver.game.constants import (
@@ -33,6 +35,7 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
         help="1ゲームのソルバー時間枠 (秒)",
     )
     parser.add_argument("--csv", type=Path, help="seed ごとの結果の出力先")
+    parser.add_argument("--append", action="store_true", help="既存の CSV に結果を追記")
 
     args = parser.parse_args(argv)
     if args.n <= 0:
@@ -40,11 +43,20 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
     if not isfinite(args.time_limit) or args.time_limit <= 0:
         parser.error("--time-limit must be positive and finite")
 
+    if args.append and args.csv is None:
+        parser.error("--append requires --csv")
+
     return args
 
 
 def run(args: Namespace) -> int:
     """対戦を実行し、成功したゲームの統計と失敗件数を出力する。"""
+
+    if args.csv is not None and args.csv.exists():
+        if not args.append:
+            raise ValueError(f"CSV already exists: {args.csv} (use --append)")
+        # 追記先の形式を対戦開始前に確認する
+        MatchRecords.from_csv(args.csv)
 
     seeds = range(args.seed_start, args.seed_start + args.n)
     result = run_arena(
@@ -68,10 +80,21 @@ def run(args: Namespace) -> int:
         print(summary)
 
     if args.csv is not None:
-        result.to_csv(args.csv)
+        result.to_csv(args.csv, append=args.append)
 
     return int(any(record.status != "ok" for record in result))
 
 
+def main(argv: list[str] | None = None) -> int:
+    """参加者向け対戦を実行し、終了コードを返す。"""
+
+    args = parse_args(argv)
+    try:
+        return run(args)
+    except (OSError, ValueError, CsvError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(run(parse_args()))
+    raise SystemExit(main())
