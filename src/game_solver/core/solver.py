@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
+import tokenize
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from inspect import isabstract
@@ -17,6 +19,23 @@ class SolverBase[ProblemT, ActionT](ABC):
     def solve(self, problem: ProblemT) -> Sequence[ActionT]:
         """初期状態からゲーム終了まで適用する操作を実行順に返す。"""
         ...
+
+
+def read_solver_name(path: Path) -> str | None:
+    """提出モジュールを実行せず、Docstring からチーム名を取得する。
+
+    ファイルの読み込みやソースの解析に失敗した場合は例外を送出する。
+    """
+
+    # Python のソースファイルで指定された文字エンコーディングに従う
+    with tokenize.open(path) as source:
+        tree = ast.parse(source.read(), filename=str(path))
+
+    docstring = ast.get_docstring(tree, clean=False)
+    if docstring is None:
+        return None
+
+    return docstring.strip() or None
 
 
 def load_solver[ProblemT, ActionT](

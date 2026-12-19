@@ -13,6 +13,8 @@ from game_solver.core import (
     MatchRecord,
     MatchRecords,
     SolverBase,
+    iter_matches,
+    read_solver_name,
     run_arena,
     run_match,
     run_official_match,
@@ -213,6 +215,7 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
 
     path = tmp_path / "submission.py"
     path.write_text(
+        '"""TeamA"""\n'
         "from game_solver.core import SolverBase\n"
         "class TextSolver(SolverBase[int, str]):\n"
         "    def solve(self, problem):\n"
@@ -232,8 +235,111 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
     )
 
     assert [
-        (record.path, record.seed, record.status, record.score) for record in result
+        (record.name, record.path, record.seed, record.status, record.score)
+        for record in result
     ] == [
-        (path.resolve(), 42, "ok", 42),
-        (path.resolve(), 43, "ok", 43),
+        ("TeamA", path.resolve(), 42, "ok", 42),
+        ("TeamA", path.resolve(), 43, "ok", 43),
     ]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('""" TeamA """\nraise RuntimeError("executed")', "TeamA"),
+        ('"""   """', None),
+        ('class Solver:\n    """Not a module name"""', None),
+    ],
+)
+def test_read_solver_name(tmp_path: Path, source: str, expected: str | None) -> None:
+    """モジュールの Docstring だけを実行せずに取得する。"""
+
+    path = tmp_path / "submission.py"
+    path.write_text(source, encoding="utf-8")
+    assert read_solver_name(path) == expected
+
+
+def test_read_solver_name_uses_source_encoding(tmp_path: Path) -> None:
+    """Python ソースのエンコーディング指定を尊重する。"""
+
+    path = tmp_path / "submission.py"
+    path.write_bytes('# coding: shift_jis\n"""チームA"""\n'.encode("shift_jis"))
+    assert read_solver_name(path) == "チームA"
+
+
+def test_iter_matches_runs_lazily_and_skips_completed_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """試合単位で結果を返し、指定された組み合わせの問題生成も省略する。"""
+
+    path = tmp_path / "submission.py"
+    path.write_text(
+        '"""TeamA"""\n'
+        "from game_solver.core import SolverBase\n"
+        "class TextSolver(SolverBase[int, str]):\n"
+        "    def solve(self, problem):\n"
+        "        return [str(problem)]\n",
+        encoding="utf-8",
+    )
+    game = TextGame()
+    generated_seeds: list[int] = []
+
+    def create_problem(seed: int) -> int:
+        """生成された seed を保持する。"""
+
+        generated_seeds.append(seed)
+        return seed
+
+    def should_skip(name: str | None, solver_path: Path, seed: int) -> bool:
+        """実施済みのチーム・seed の組み合わせを除外する。"""
+
+        assert solver_path == path.resolve()
+        return (name, seed) == ("TeamA", 43)
+
+    monkeypatch.setattr(game, "create_problem", create_problem)
+    matches = iter_matches(
+        game,
+        [path],
+        [42, 43, 44],
+        time_limit=1.0,
+        solver_type=SolverBase,
+        codec=TextCodec(),
+        setup_limit=5.0,
+        watchdog_grace=0.5,
+        should_skip=should_skip,
+    )
+    assert generated_seeds == []
+    first = next(matches)
+    assert (first.name, first.seed, first.status, first.score) == (
+        "TeamA",
+        42,
+        "ok",
+        42,
+    )
+    assert generated_seeds == [42]
+    (last,) = matches
+    assert (last.name, last.seed, last.status, last.score) == ("TeamA", 44, "ok", 44)
+    assert generated_seeds == [42, 44]
+
+
+def test_run_arena_records_invalid_source(tmp_path: Path) -> None:
+    """名前を解析できない提出物も準備エラーの試合結果として記録する。"""
+
+    path = tmp_path / "invalid.py"
+    path.write_text("def invalid(:", encoding="utf-8")
+    with pytest.raises(SyntaxError):
+        read_solver_name(path)
+
+    (record,) = run_arena(
+        TextGame(),
+        [path],
+        [42],
+        time_limit=1.0,
+        solver_type=SolverBase,
+        codec=TextCodec(),
+        setup_limit=5.0,
+        watchdog_grace=0.5,
+    )
+    assert record.name is None
+    assert record.status == "setup_error"
+    assert record.score is None
