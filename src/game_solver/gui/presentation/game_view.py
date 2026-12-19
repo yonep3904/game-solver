@@ -1,31 +1,27 @@
 """Arcade の入力イベントとプレイ画面。"""
 
+from collections.abc import Callable
 from typing import Final, Protocol
 
 import arcade
 
-from game_solver.game import BatteryFacility, EmergencyFacility, Facility
-
-from ..logic import BoardView, PointEvent
+from ..logic import BoardView, HistoryReview, PointEvent
 from ..logic.play_progress import PlayProgress
 from .board import BoardRenderer
 from .effects import BoardEffects
+from .history_view import HistoryView
 from .interface import (
-    MUTED_TEXT_COLOR,
     Labels,
     Shortcut,
     add_button,
     backdrop,
     create_ui_manager,
 )
-from .result import RETRY_BUTTON_AREA, draw_result
-from .sidebar import draw_sidebar
+from .result import draw_result, result_button_areas
+from .sidebar import draw_score_gains, draw_sidebar, draw_sidebar_shortcuts
 
 # 加点効果音の音量
 _CHIME_VOLUME: Final = 0.20
-
-# 施設の補足ラベルの座標と文字サイズ
-_DETAIL_LABEL: Final = (53, 687, 11)
 
 
 class PlayViewSource(Protocol):
@@ -59,6 +55,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         seed: int,
         *,
         retry_label: str,
+        return_to_title: Callable[[], None] | None = None,
     ) -> None:
         """盤面と両モードに共通する画面操作を用意する。"""
 
@@ -80,13 +77,23 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             self.chime = None
 
         self.ui = create_ui_manager()
+        areas = result_button_areas(3 if return_to_title is not None else 2)
         self.retry_button = add_button(
             self.ui,
-            RETRY_BUTTON_AREA,
+            areas[0],
             retry_label,
             self._retry,
             primary=True,
         )
+        self.history_button = add_button(
+            self.ui, areas[1], "View history", self._open_history
+        )
+        result_buttons = [self.retry_button, self.history_button]
+        if return_to_title is not None:
+            result_buttons.append(
+                add_button(self.ui, areas[2], "Return to title", return_to_title)
+            )
+        self._result_buttons = tuple(result_buttons)
         self._sync_result_buttons()
 
     def on_show_view(self) -> None:
@@ -103,7 +110,8 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         """リザルトを表示している間だけ結果画面のボタンを表示する。"""
 
         finished = self.play.progress.finished
-        self.retry_button.visible = finished
+        for button in self._result_buttons:
+            button.visible = finished
 
     def _sync_mode_buttons(self) -> None:
         """進行が変わったときにモード固有のボタン状態を同期する。"""
@@ -115,6 +123,19 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         self._sync_result_buttons()
         self._sync_mode_buttons()
         self.fx = BoardEffects(self.board)
+
+    def _open_history(self) -> None:
+        """完了したプレイの履歴閲覧画面に遷移する。"""
+
+        progress = self.play.progress
+        if progress.finished:
+            review = HistoryReview(progress.session, progress.board_views)
+            self.window.show_view(HistoryView(review, self.seed, self._show_result))
+
+    def _show_result(self) -> None:
+        """履歴閲覧から、このプレイのリザルトへ戻る。"""
+
+        self.window.show_view(self)
 
     def on_update(self, delta_time: float) -> None:
         """ゲームと描画演出の時計を進める。"""
@@ -177,14 +198,18 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             self.labels,
             seed=self.seed,
             score=progress.display_score,
-            effects=progress.effects,
             turn=progress.state.turn,
             limit=progress.problem.turn_limit,
-            muted=self.muted,
-            shortcuts=self._mode_shortcuts(),
         )
+        draw_score_gains(self.labels, progress.effects, progress.state.turn)
         self._draw_mode_sidebar()
-        self._draw_hover(hover)
+
+        sound = "Sound off" if self.muted else "Sound on"
+        draw_sidebar_shortcuts(
+            self.labels, (*self._mode_shortcuts(), ("sound", sound, "M"))
+        )
+        if not progress.finished:
+            self.board.draw_detail(hover)
 
         # リザルトで盤面を覆ったあと、ボタンを最前面に描く
         if progress.finished:
@@ -196,33 +221,6 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             )
             self._draw_mode_result()
         self.ui.draw()
-
-    def _draw_hover(self, pos: tuple[int, int] | None) -> None:
-        """カーソル下の施設の得点と特殊条件を画面上部に表示する。"""
-
-        if pos is None or self.play.progress.finished:
-            return
-
-        x, y = pos
-        cell = self.play.progress.problem.board[y][x]
-        match cell:
-            case EmergencyFacility(points=points, bonus=reward, deadline=deadline):
-                lighting = self.board.lighting
-                emergency = lighting.board.emergency_at(x, y, deadline)
-                if lighting.emergency_remaining(x, y, emergency):
-                    caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
-                else:
-                    caption = f"Facility  ·  {points} pt/turn"
-            case BatteryFacility(points=points, capacity=capacity):
-                caption = (
-                    f"Battery  ·  {points} pt/turn  ·  Stores {capacity} turns of power"
-                )
-            case Facility(points=points):
-                caption = f"Facility  ·  {points} pt/turn"
-            case _:
-                return
-
-        self.labels.draw("detail", caption, *_DETAIL_LABEL, MUTED_TEXT_COLOR)
 
     def _on_result_escape(self) -> None:
         """リザルトで Escape が押されたときの画面操作を行う。"""

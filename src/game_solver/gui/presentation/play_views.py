@@ -8,7 +8,7 @@ import arcade
 from ..logic import ManualPlay, SolverReplay
 from .game_view import GameView
 from .interface import Shortcut, add_button
-from .result import TITLE_BUTTON_AREA, draw_replay_result
+from .result import draw_replay_result
 from .sidebar import (
     CONFIRM_AREA,
     MANUAL_SHORTCUTS,
@@ -39,12 +39,10 @@ class ManualGameView(GameView[ManualPlay]):
             play,
             seed,
             retry_label="Play again",
+            return_to_title=return_to_title,
         )
 
         self._return_to_title = return_to_title
-        self.title_button = add_button(
-            self.ui, TITLE_BUTTON_AREA, "Return to title", return_to_title
-        )
 
         self.confirm = add_button(
             self.ui,
@@ -145,7 +143,6 @@ class ManualGameView(GameView[ManualPlay]):
         self.confirm.disabled = not play.can_confirm
         self.wait.disabled = not play.accepts_input
         self.reset.disabled = not play.can_confirm
-        self.title_button.visible = play.progress.finished
 
         for button in (self.confirm, self.wait, self.reset):
             button.visible = not play.progress.finished

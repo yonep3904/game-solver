@@ -4,6 +4,8 @@ from typing import Final
 
 import arcade
 
+from game_solver.game import Action, Rotate, Wait
+
 from ..logic import ScorePreview, TurnEffects
 from .effects import SCORE_GAIN_SLOT_COUNT, score_gains
 from .interface import (
@@ -54,6 +56,11 @@ CONFIRM_AREA: Final = arcade.LBWH(775, 201, 270, 43)
 WAIT_AREA: Final = arcade.LBWH(775, 150, 270, 40)
 RESET_AREA: Final = arcade.LBWH(775, 101, 270, 38)
 
+# 履歴閲覧ボタンの位置と大きさ
+HISTORY_PREVIOUS_AREA: Final = arcade.LBWH(775, 150, 130, 40)
+HISTORY_NEXT_AREA: Final = arcade.LBWH(915, 150, 130, 40)
+HISTORY_BACK_AREA: Final = arcade.LBWH(775, 101, 270, 38)
+
 # ソルバ名の表示上限
 _SOLVER_NAME_LIMIT: Final = 29
 
@@ -62,6 +69,11 @@ _GAIN_LABEL: Final = (775, 395, 14)
 _MANUAL_STATUS_LABEL: Final = (775, 361, 15)
 _UPPER_HINT_LABEL: Final = (775, 322, 12)
 _LOWER_HINT_LABEL: Final = (775, 297, 12)
+
+# 履歴閲覧用の見出しと確定した操作の表示
+_HISTORY_HEADER_LABEL: Final = (775, 687, 14)
+_HISTORY_ACTION_HEADING: Final = (775, 344, 12)
+_HISTORY_ACTION_LABEL: Final = (775, 310, 15)
 
 # フッターのキーキャップ右端と共通の縦位置
 _SHORTCUT_Y: Final = 22
@@ -74,6 +86,12 @@ MANUAL_SHORTCUTS: Final[tuple[Shortcut, ...]] = (
     ("clear", "Clear", "Esc"),
 )
 
+HISTORY_SHORTCUTS: Final[tuple[Shortcut, ...]] = (
+    ("history_move", "Move", "←→"),
+    ("history_jump", "First/Last", "Home/End"),
+    ("history_back", "Back", "Esc"),
+)
+
 # ソルバ再生用のラベル配置
 _SOLVER_LABEL: Final = (775, 395, 15)
 _REPLAY_STATUS_LABEL: Final = (775, 358, 12)
@@ -84,13 +102,10 @@ def draw_sidebar(
     *,
     seed: int,
     score: int,
-    effects: TurnEffects | None,
     turn: int,
     limit: int,
-    muted: bool,
-    shortcuts: tuple[Shortcut, ...],
 ) -> None:
-    """両モードで共通の得点とターン進行を描く。"""
+    """プレイモードと履歴閲覧で共通の得点・ターン・seedを描く。"""
 
     draw = labels.draw
 
@@ -99,7 +114,6 @@ def draw_sidebar(
 
     draw("score", str(score), *_SCORE_LABEL, TEXT_COLOR, bold=True, anchor_x="right")
     draw("score_unit", "pt", *_SCORE_UNIT_LABEL, TEXT_COLOR, anchor_x="right")
-    _draw_score_gains(labels, effects, turn)
     draw(
         "turn",
         f"TURN  {turn:0{_TURN_DIGITS}d} / {limit:0{_TURN_DIGITS}d}",
@@ -117,10 +131,11 @@ def draw_sidebar(
         INACTIVE_COLOR,
         _TURN_BAR_STROKE,
     )
+    fraction = turn / limit if limit else 0
     arcade.draw_line(
         _TURN_BAR_X,
         _TURN_BAR_Y,
-        _TURN_BAR_X + _TURN_BAR_LENGTH * turn / limit,
+        _TURN_BAR_X + _TURN_BAR_LENGTH * fraction,
         _TURN_BAR_Y,
         ACCENT_COLOR,
         _TURN_BAR_STROKE,
@@ -134,13 +149,14 @@ def draw_sidebar(
         mono=True,
     )
 
-    sound = "Sound off" if muted else "Sound on"
-    draw_shortcut_row(
-        labels, (*shortcuts, ("sound", sound, "M")), _SHORTCUT_RIGHT, _SHORTCUT_Y
-    )
+
+def draw_sidebar_shortcuts(labels: Labels, shortcuts: tuple[Shortcut, ...]) -> None:
+    """現在の画面で使用できる操作ガイドを共通のフッター位置に描く。"""
+
+    draw_shortcut_row(labels, shortcuts, _SHORTCUT_RIGHT, _SHORTCUT_Y)
 
 
-def _draw_score_gains(
+def draw_score_gains(
     labels: Labels, effects: TurnEffects | None, turn_number: int
 ) -> None:
     """スコアの上側の割り当て位置に、加点を固定したままフェードさせる。"""
@@ -189,6 +205,44 @@ def draw_manual_sidebar(
         *_LOWER_HINT_LABEL,
         MUTED_TEXT_COLOR,
     )
+
+
+def draw_history_sidebar(labels: Labels, *, gain: int, action: Action | None) -> None:
+    """履歴閲覧の見出しと、そのターンで確定した得点・操作を描く。"""
+
+    draw = labels.draw
+    draw(
+        "history_header",
+        "TURN HISTORY",
+        *_HISTORY_HEADER_LABEL,
+        ACCENT_COLOR,
+        mono=True,
+        bold=True,
+    )
+    draw(
+        "history_gain",
+        f"GAIN  {gain:+d} pt",
+        *_GAIN_LABEL,
+        MUTED_TEXT_COLOR if action is None else ACCENT_COLOR,
+        mono=True,
+    )
+
+    match action:
+        case Rotate(x, y):
+            caption = f"ROTATE  ({x}, {y})"
+        case Wait():
+            caption = "WAIT"
+        case None:
+            caption = "INITIAL STATE"
+
+    draw(
+        "history_action_heading",
+        "ACTION",
+        *_HISTORY_ACTION_HEADING,
+        MUTED_TEXT_COLOR,
+        mono=True,
+    )
+    draw("history_action", caption, *_HISTORY_ACTION_LABEL, mono=True)
 
 
 def draw_replay_sidebar(labels: Labels, solver_name: str) -> None:

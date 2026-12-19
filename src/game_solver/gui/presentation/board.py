@@ -45,6 +45,7 @@ from .lighting import Lighting, TileLight
 
 # 盤面の描画領域
 BOARD_AREA: Final = arcade.LBWH(53, 65, 681, 576)
+_DETAIL_LABEL: Final = (53, 687, 11)
 
 # 接続口のビットと、右向きを起点とした時計回りの角度
 _DIRECTIONS: Final = ((RIGHT, 0), (DOWN, 90), (LEFT, 180), (UP, 270))
@@ -261,6 +262,32 @@ class BoardRenderer:
                 )
             if is_cursor:
                 self._outline(x, y, CURSOR_COLOR, _TILE_OUTLINE_STROKE)
+
+    def draw_detail(self, position: tuple[int, int] | None) -> None:
+        """マウスが指す施設の得点と特殊条件を画面上部に描く。"""
+
+        if position is None:
+            return
+
+        x, y = position
+        cell = self.problem.board[y][x]
+        match cell:
+            case EmergencyFacility(points=points, bonus=reward, deadline=deadline):
+                emergency = self.lighting.board.emergency_at(x, y, deadline)
+                if self.lighting.emergency_remaining(x, y, emergency):
+                    caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
+                else:
+                    caption = f"Facility  ·  {points} pt/turn"
+            case BatteryFacility(points=points, capacity=capacity):
+                caption = (
+                    f"Battery  ·  {points} pt/turn  ·  Stores {capacity} turns of power"
+                )
+            case Facility(points=points):
+                caption = f"Facility  ·  {points} pt/turn"
+            case _:
+                return
+
+        self.labels.draw("detail", caption, *_DETAIL_LABEL, MUTED_TEXT_COLOR)
 
     def _outline(
         self,
