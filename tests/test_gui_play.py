@@ -13,6 +13,7 @@ from game_solver.game import (
     Facility,
     Game,
     GameEngine,
+    GameSession,
     PowerPlant,
     Problem,
     Rotate,
@@ -21,7 +22,9 @@ from game_solver.game import (
 )
 from game_solver.gui.logic import (
     BoardAnalysis,
+    BoardViewFactory,
     FacilityAward,
+    HistoryReview,
     ManualPlay,
     PowerChange,
     SolverReplay,
@@ -42,6 +45,90 @@ def _click(play: ManualPlay, x: int, y: int) -> None:
 
     play.set_cursor((x, y))
     play.cycle_rotation()
+
+
+def test_history_review_restores_states_scores_and_facility_status() -> None:
+    """初期から最終まで閲覧し、前後移動で確定状態を復元できることを確認する。"""
+
+    problem = Problem(
+        (
+            (PowerPlant(), Wire(LEFT | RIGHT), BatteryFacility(4, 2)),
+            (None, None, None),
+            (PowerPlant(), Wire(UP | DOWN), EmergencyFacility(3, 3, 6)),
+        ),
+        turn_limit=4,
+    )
+    engine = GameEngine(problem)
+    session = GameSession(problem, engine=engine)
+    session.step(Wait())
+    session.step(Rotate(1, 0, UP | DOWN))
+    session.step(Rotate(1, 2, LEFT | RIGHT))
+    history = session.history
+    review = HistoryReview(session, BoardViewFactory(BoardAnalysis(engine)))
+
+    assert review.turn == 0 and review.last_turn == 3
+    assert not review.can_go_back and review.can_go_forward
+    assert review.state == session.initial_state
+    assert review.action is None and review.gain == 0
+    assert review.board_view.action_position is None
+    assert review.board_view.battery_at(2, 0).after == 0
+    assert review.board_view.emergency_at(2, 2, 3).after == 3
+
+    review.move(1)
+    assert review.action == Wait()
+    assert review.gain == 4
+    assert review.board_view.battery_at(2, 0).after == 2
+    assert review.board_view.action_position is None
+
+    review.move(1)
+    assert review.action == Rotate(1, 0, UP | DOWN)
+    assert review.board_view.action_position == (1, 0)
+    assert review.board_view.wire_at(1, 0).mask == UP | DOWN
+    assert review.board_view.wire_at(1, 0).clockwise_degrees == 0
+    assert review.board_view.battery_at(2, 0).after == 1
+    assert review.board_view.emergency_at(2, 2, 3).after == 1
+    lighting = Lighting()
+    lighting.update(review.board_view, None)
+    assert lighting.tile(2, 0).color == STORED_COLOR
+
+    review.seek(99)
+    assert review.turn == 3 and not review.can_go_forward
+    assert review.gain == 13 and review.state.total_score == 21
+    assert review.board_view.battery_at(2, 0).after == 0
+    assert review.board_view.emergency_at(2, 2, 3).after == 0
+    assert review.board_view.action_position == (1, 2)
+    assert review.board_view.power_diff[2][2] == PowerChange.KEPT
+    assert not review.board_view.is_preview
+    assert review.board_view.preview_position is None
+    assert review.board_view.cursor_position is None
+
+    # 過去へ戻っても履歴や表示する状態は変化しない
+    review.move(-1)
+    assert review.state == history[1][1]
+    assert review.board_view.battery_at(2, 0).after == 1
+    review.seek(-99)
+    assert review.turn == 0 and review.state == session.initial_state
+    assert session.history == history and session.state == history[-1][1]
+
+    # 閲覧中の履歴は取得時点のものなので、元のセッションの進行から独立している
+    session.step(Wait())
+    assert review.last_turn == 3
+    review.seek(review.last_turn)
+    assert review.state == history[-1][1]
+
+
+def test_history_review_with_no_actions() -> None:
+    """初期状態だけの履歴は、どちらの方向にも移動できないことを確認する。"""
+
+    problem = Problem(((PowerPlant(), Wire(LEFT | RIGHT), Facility(2)),), turn_limit=1)
+    engine = GameEngine(problem)
+    session = GameSession(problem, engine=engine)
+    review = HistoryReview(session, BoardViewFactory(BoardAnalysis(engine)))
+    review.move(-1)
+    review.move(1)
+    assert review.turn == review.last_turn == 0
+    assert not review.can_go_back and not review.can_go_forward
+    assert review.state == session.initial_state and review.gain == 0
 
 
 def test_cursor_and_preview_are_independent() -> None:
@@ -562,6 +649,13 @@ def test_replay_controller_owns_actions_timing_and_retry() -> None:
     manual.update(2)
     assert manual.progress.finished
     assert play.progress.session.history == manual.progress.session.history
+    solver_review = HistoryReview(play.progress.session, play.progress.board_views)
+    manual_review = HistoryReview(manual.progress.session, manual.progress.board_views)
+    for turn in range(solver_review.last_turn + 1):
+        solver_review.seek(turn)
+        manual_review.seek(turn)
+        assert solver_review.state == manual_review.state
+        assert solver_review.board_view == manual_review.board_view
     assert play.progress.display_score == manual.progress.display_score == result.score
     assert play.progress.display_score == Game().score(problem, actions)
 

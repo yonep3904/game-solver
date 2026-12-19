@@ -9,6 +9,7 @@ from .board_view import (
     ScorePreview,
     WirePose,
 )
+from .history_review import HistoryReview
 from .manual_play import ManualPlay
 from .rotation import Rotation
 from .settings import BoardSettings
@@ -24,6 +25,7 @@ __all__ = [
     "BoardViewFactory",
     "EmergencyDisplay",
     "FacilityAward",
+    "HistoryReview",
     "ManualPlay",
     "PointEvent",
     "PowerChange",
