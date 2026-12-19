@@ -11,6 +11,9 @@ from collections.abc import Iterable, Sequence
 from inspect import isabstract
 from pathlib import Path
 
+# 競技参加者用のソルバの作業ディレクトリ
+SOLVER_DIR = Path(__file__).parent.parent.parent.parent / "solvers"
+
 
 class SolverBase[ProblemT, ActionT](ABC):
     """与えられた問題に対し、プレイ全体の操作列を返すソルバー。"""
@@ -74,6 +77,11 @@ def load_solver[ProblemT, ActionT](
     path: Path, solver_type: type[SolverBase[ProblemT, ActionT]]
 ) -> SolverBase[ProblemT, ActionT]:
     """提出ファイルから、引数なしで生成できる具象ソルバーを一つ読み込む。"""
+
+    # 開発中のソルバから solvers/ 内の補助モジュールをインポートできるようにする
+    solver_dir = str(SOLVER_DIR.resolve())
+    if solver_dir not in sys.path:
+        sys.path.insert(0, solver_dir)
 
     spec = importlib.util.spec_from_file_location("_arena_submission", path)
     if spec is None or spec.loader is None:
