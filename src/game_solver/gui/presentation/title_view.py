@@ -64,7 +64,34 @@ _CIRCUIT_TRACE_WIDTH: Final = 3
 _CIRCUIT_NODE_RADIUS: Final = 12
 _CIRCUIT_NODE_STROKE: Final = 2
 _CIRCUIT_EDGES_PER_SECOND: Final = 1.25
+_CIRCUIT_FADE_SECONDS: Final = 0.80
+_CIRCUIT_PAUSE_SECONDS: Final = 0.25
 _CIRCUIT_HEAD_RADIUS: Final = 4
+_CIRCUIT_HEAD_ALPHA: Final = 255
+
+
+def _circuit_light(elapsed: float) -> tuple[tuple[float, float], float] | None:
+    """周回中の光の座標と明るさを返す。消灯中は None を返す。"""
+
+    edge_count = len(_CIRCUIT_PATH) - 1
+    travel_seconds = edge_count / _CIRCUIT_EDGES_PER_SECOND
+    cycle_seconds = travel_seconds + _CIRCUIT_FADE_SECONDS + _CIRCUIT_PAUSE_SECONDS
+    elapsed %= cycle_seconds
+
+    # 終点に到達したら位置を固定し、フェードアウト後に短い消灯時間を設ける
+    if elapsed >= travel_seconds:
+        fading = elapsed - travel_seconds
+        if fading >= _CIRCUIT_FADE_SECONDS:
+            return None
+        return _CIRCUIT_PATH[-1], 1 - fading / _CIRCUIT_FADE_SECONDS
+
+    # 移動中は経過時間を辺番号と辺内の進捗に分け、光の位置を補間する
+    progress = elapsed * _CIRCUIT_EDGES_PER_SECOND
+    index = min(int(progress), edge_count - 1)
+    part = progress - index
+    x1, y1 = _CIRCUIT_PATH[index]
+    x2, y2 = _CIRCUIT_PATH[index + 1]
+    return (x1 + (x2 - x1) * part, y1 + (y2 - y1) * part), 1.0
 
 
 class TitleView(arcade.View):
@@ -217,18 +244,19 @@ class TitleView(arcade.View):
                 _CIRCUIT_NODE_STROKE,
             )
 
-        # 経過時間を辺番号と辺内の進捗に分け、光の位置を補間する
-        progress = self.elapsed * _CIRCUIT_EDGES_PER_SECOND % (len(nodes) - 1)
-        index = int(progress)
+        # 消灯時間には光を描かず、次の周回で始点から通常の明るさで再開する
+        light = _circuit_light(self.elapsed)
+        if light is None:
+            return
 
-        part = progress - index
-        x1, y1 = nodes[index]
-        x2, y2 = nodes[index + 1]
-
-        self._halo.position = x1 + (x2 - x1) * part, y1 + (y2 - y1) * part
+        position, intensity = light
+        self._halo.position = position
+        self._halo.alpha = round(_TITLE_HALO_ALPHA * intensity)
 
         ctx = self.window.ctx
         self._halo_list.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
         arcade.draw_circle_filled(
-            *self._halo.position, _CIRCUIT_HEAD_RADIUS, POWERED_COLOR
+            *position,
+            _CIRCUIT_HEAD_RADIUS,
+            (*POWERED_COLOR, round(_CIRCUIT_HEAD_ALPHA * intensity)),
         )

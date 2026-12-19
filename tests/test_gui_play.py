@@ -38,6 +38,36 @@ from game_solver.gui.presentation.interface import (
     STORED_COLOR,
 )
 from game_solver.gui.presentation.lighting import Lighting
+from game_solver.gui.presentation.title_view import (
+    _CIRCUIT_EDGES_PER_SECOND,
+    _CIRCUIT_FADE_SECONDS,
+    _CIRCUIT_PATH,
+    _CIRCUIT_PAUSE_SECONDS,
+    _circuit_light,
+)
+
+
+def test_title_circuit_light_fades_at_end_and_pauses_before_restart() -> None:
+    """光が終点で減光し、消灯時間を挟んで始点から再開することを確認する。"""
+
+    travel = (len(_CIRCUIT_PATH) - 1) / _CIRCUIT_EDGES_PER_SECOND
+    cycle = travel + _CIRCUIT_FADE_SECONDS + _CIRCUIT_PAUSE_SECONDS
+
+    assert _circuit_light(0) == (_CIRCUIT_PATH[0], 1.0)
+    assert _circuit_light(travel) == (_CIRCUIT_PATH[-1], 1.0)
+
+    light = _circuit_light(travel + _CIRCUIT_FADE_SECONDS / 2)
+    assert light is not None
+    position, intensity = light
+    assert position == _CIRCUIT_PATH[-1]
+    assert intensity == pytest.approx(0.5)
+
+    assert (
+        _circuit_light(travel + _CIRCUIT_FADE_SECONDS + _CIRCUIT_PAUSE_SECONDS / 2)
+        is None
+    )
+    assert _circuit_light(cycle) == (_CIRCUIT_PATH[0], 1.0)
+    assert _circuit_light(cycle * 2) == (_CIRCUIT_PATH[0], 1.0)
 
 
 def _click(play: ManualPlay, x: int, y: int) -> None:
