@@ -46,6 +46,27 @@ async function startGame(
     // start.py が game_solver を import できるよう、先に Pyodide のファイルシステムへ展開する
     pyodide.unpackArchive(await game.arrayBuffer(), "zip");
     await pyodide.runPythonAsync(await start.text());
+    // ゲーム操作のキーによるフォーカス移動やページスクロールを防ぐ。
+    document.querySelector("canvas")?.addEventListener("keydown", (event) => {
+      if (
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        [
+          "Tab",
+          " ",
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowLeft",
+          "ArrowRight",
+          "Home",
+          "End",
+        ].includes(event.key)
+      ) {
+        event.preventDefault();
+      }
+    });
     startup.hidden = true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
