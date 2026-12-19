@@ -30,7 +30,7 @@ def iter_matches[ProblemT, ActionT](
     True が返された組み合わせは実行しない。
     """
 
-    shared_seeds = tuple(seeds)
+    entries: list[tuple[str | None, Path]] = []
     for path in paths:
         resolved = path.resolve()
         try:
@@ -39,7 +39,10 @@ def iter_matches[ProblemT, ActionT](
             # 開発用対戦では読み込み・構文エラーも公式戦の結果として記録する
             name = None
 
-        for seed in shared_seeds:
+        entries.append((name, resolved))
+
+    for seed in seeds:
+        for name, resolved in entries:
             if should_skip is not None and should_skip(name, resolved, seed):
                 continue
 
