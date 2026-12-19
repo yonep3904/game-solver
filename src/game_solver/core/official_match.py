@@ -13,7 +13,7 @@ from threading import Timer
 from time import perf_counter
 from typing import Literal
 
-from .codec import ActionCodec
+from .codec import Codec
 from .game import GameBase
 from .match import MatchStatus, Submission, score_submission, solve_submission
 from .solver import SolverBase, load_solver
@@ -39,7 +39,7 @@ def _solver_worker[ProblemT, ActionT](
     path: Path,
     problem: ProblemT,
     solver_type: type[SolverBase[ProblemT, ActionT]],
-    codec: ActionCodec[ActionT],
+    action_codec: Codec[ActionT],
     output: Connection,
 ) -> None:
     """子プロセスで準備完了を通知し、操作列と解答時間を返す。"""
@@ -61,7 +61,7 @@ def _solver_worker[ProblemT, ActionT](
         encoding_error = None
         try:
             if actions is not None:
-                encoded = [codec.encode(action) for action in actions]
+                encoded = [action_codec.encode(action) for action in actions]
         except ValueError as exc:
             encoding_error = str(exc)
 
@@ -108,7 +108,7 @@ def run_official_match[ProblemT, ActionT](
     time_limit: float,
     *,
     solver_type: type[SolverBase[ProblemT, ActionT]],
-    codec: ActionCodec[ActionT],
+    action_codec: Codec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
 ) -> OfficialMatchResult[ProblemT, ActionT]:
@@ -129,7 +129,7 @@ def run_official_match[ProblemT, ActionT](
     context = get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     worker = context.Process(
-        target=_solver_worker, args=(path, problem, solver_type, codec, sender)
+        target=_solver_worker, args=(path, problem, solver_type, action_codec, sender)
     )
 
     with receiver, sender:
@@ -186,7 +186,7 @@ def run_official_match[ProblemT, ActionT](
         decoded = (
             None
             if actions is None
-            else tuple(codec.decode(action) for action in actions)
+            else tuple(action_codec.decode(action) for action in actions)
         )
     except ValueError as exc:
         return OfficialMatchResult(problem, "invalid_actions", elapsed, error=str(exc))

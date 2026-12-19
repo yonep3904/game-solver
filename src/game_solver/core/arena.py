@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
-from .codec import ActionCodec
+from .codec import Codec
 from .game import GameBase
 from .official_match import run_official_match
 from .records import MatchRecord, MatchRecords
@@ -19,7 +19,7 @@ def iter_matches[ProblemT, ActionT](
     time_limit: float,
     *,
     solver_type: type[SolverBase[ProblemT, ActionT]],
-    codec: ActionCodec[ActionT],
+    action_codec: Codec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
     should_skip: Callable[[str | None, Path, int], bool] | None = None,
@@ -49,7 +49,7 @@ def iter_matches[ProblemT, ActionT](
                 seed,
                 time_limit,
                 solver_type=solver_type,
-                codec=codec,
+                action_codec=action_codec,
                 setup_limit=setup_limit,
                 watchdog_grace=watchdog_grace,
             )
@@ -71,7 +71,7 @@ def run_arena[ProblemT, ActionT](
     time_limit: float,
     *,
     solver_type: type[SolverBase[ProblemT, ActionT]],
-    codec: ActionCodec[ActionT],
+    action_codec: Codec[ActionT],
     setup_limit: float,
     watchdog_grace: float,
     should_skip: Callable[[str | None, Path, int], bool] | None = None,
@@ -85,7 +85,7 @@ def run_arena[ProblemT, ActionT](
             seeds,
             time_limit,
             solver_type=solver_type,
-            codec=codec,
+            action_codec=action_codec,
             setup_limit=setup_limit,
             watchdog_grace=watchdog_grace,
             should_skip=should_skip,

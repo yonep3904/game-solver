@@ -1,4 +1,4 @@
-"""操作をプロセス間で受け渡すための変換契約。"""
+"""オブジェクトをプロセス間で受け渡すための変換契約。"""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ type JsonValue = (
 )
 
 
-class ActionCodec[ActionT](Protocol):
-    """操作と JSON で転送できる値を相互に変換する。"""
+class Codec[T](Protocol):
+    """オブジェクトと JSON で転送できる値を相互に変換する。"""
 
-    def encode(self, action: ActionT) -> JsonValue:
+    def encode(self, action: T) -> JsonValue:
         """操作を変換する。扱えない操作には ValueError を送出する。"""
         ...
 
-    def decode(self, value: object) -> ActionT:
+    def decode(self, value: object) -> T:
         """受信した値を検証して操作に戻す。不正な値には ValueError を送出する。"""
         ...

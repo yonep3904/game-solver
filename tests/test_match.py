@@ -140,7 +140,7 @@ def test_file_match_timing(
         seed=42,
         time_limit=time_limit,
         solver_type=Solver,
-        codec=WiringActionCodec(),
+        action_codec=WiringActionCodec(),
         setup_limit=1.0 if status == "setup_timeout" else 5.0,
         watchdog_grace=0.5,
     )
@@ -229,7 +229,7 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
         [42, 43],
         time_limit=1.0,
         solver_type=SolverBase,
-        codec=TextCodec(),
+        action_codec=TextCodec(),
         setup_limit=5.0,
         watchdog_grace=0.5,
     )
@@ -303,7 +303,7 @@ def test_iter_matches_runs_lazily_and_skips_completed_matches(
         [42, 43, 44],
         time_limit=1.0,
         solver_type=SolverBase,
-        codec=TextCodec(),
+        action_codec=TextCodec(),
         setup_limit=5.0,
         watchdog_grace=0.5,
         should_skip=should_skip,
@@ -336,7 +336,7 @@ def test_run_arena_records_invalid_source(tmp_path: Path) -> None:
         [42],
         time_limit=1.0,
         solver_type=SolverBase,
-        codec=TextCodec(),
+        action_codec=TextCodec(),
         setup_limit=5.0,
         watchdog_grace=0.5,
     )

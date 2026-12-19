@@ -124,7 +124,7 @@ def run(
         seeds,
         SOLVER_TIME_LIMIT_SEC,
         solver_type=Solver,
-        codec=WiringActionCodec(),
+        action_codec=WiringActionCodec(),
         setup_limit=SOLVER_SETUP_LIMIT_SEC,
         watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
         should_skip=should_skip,
