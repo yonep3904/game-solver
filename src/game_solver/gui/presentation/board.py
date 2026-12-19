@@ -70,7 +70,12 @@ _NODE_OUTLINE_STROKE_RATIO: Final = 0.12
 _NODE_FILL: Final = (13, 25, 39)
 _PLANT_ICON_MIN_SCALE: Final = 3
 _PLANT_ICON_SCALE_DIVISOR: Final = 3
-_PLANT_ICON_POINTS: Final = ((1, 2), (-1, 0), (0, 0), (-1, -2), (2, 0.5), (0, 0.5))
+# 前半の頂点をマスの中心に対して反転し、180度回転対称の稲妻を作る
+_PLANT_ICON_HALF_POINTS: Final = ((0.75, 2), (-1.45, -0.30), (-0.20, -0.30))
+_PLANT_ICON_POINTS: Final = (
+    *_PLANT_ICON_HALF_POINTS,
+    *((-x, -y) for x, y in _PLANT_ICON_HALF_POINTS),
+)
 _FACILITY_FONT_MIN: Final = 9
 _FACILITY_FONT_RATIO: Final = 0.26
 
