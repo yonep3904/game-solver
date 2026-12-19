@@ -213,7 +213,7 @@ class BoardRenderer:
         2. 発光の加算合成
         3. 配線の描画
         4. 電源・施設のアイコン・文字
-        5. 回転プレビュー・消灯予定・操作対象の枠
+        5. 回転手・消灯予定・操作対象の枠
         """
 
         self.lighting.update(board, effects)
@@ -242,7 +242,8 @@ class BoardRenderer:
             if cell is not None and not isinstance(cell, Wire):
                 self._node(x, y, cell, light)
 
-            if (x, y) == board.preview_position:
+            # プレイ中の回転候補や履歴閲覧中の確定した回転手を強調する
+            if (x, y) in (board.preview_position, board.action_position):
                 self._outline(x, y, ACCENT_COLOR, _SELECTION_STROKE)
                 continue
 

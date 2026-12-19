@@ -4,6 +4,7 @@ from .board_analysis import BoardAnalysis, FacilityAward, PowerChange, PowerDiff
 from .board_view import (
     BatteryDisplay,
     BoardView,
+    BoardViewFactory,
     EmergencyDisplay,
     ScorePreview,
     WirePose,
@@ -20,6 +21,7 @@ __all__ = [
     "BoardAnalysis",
     "BoardSettings",
     "BoardView",
+    "BoardViewFactory",
     "EmergencyDisplay",
     "FacilityAward",
     "ManualPlay",

@@ -16,6 +16,7 @@ from game_solver.game import (
     Facility,
     GameEngine,
     PowerPlant,
+    Problem,
     Rotate,
     State,
 )
@@ -86,6 +87,12 @@ class BoardAnalysis:
         self._problem = engine.problem
         self._engine = engine
         self.power_diff = lru_cache(maxsize=_LRU_CACHE_SIZE)(self.power_diff)
+
+    @property
+    def problem(self) -> Problem:
+        """表示用の解析が対象とする固定の問題を返す。"""
+
+        return self._problem
 
     def wire_mask(self, state: State, x: int, y: int) -> WireMask:
         """指定マスの現在の配線マスクを返す。配線以外や盤外は 0。"""

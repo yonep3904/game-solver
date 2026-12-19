@@ -4,7 +4,7 @@ from game_solver.game import Action, GameEngine, GameSession, Problem, State
 from game_solver.game.wire import WireMask
 
 from .board_analysis import BoardAnalysis, PowerChange
-from .board_view import BoardView, WirePose
+from .board_view import BoardView, BoardViewFactory, WirePose
 from .rotation import Rotation
 from .turn_effects import PointEvent, TurnEffects
 
@@ -17,13 +17,7 @@ class PlayProgress:
 
         self._engine = GameEngine(problem)
         self.analysis = BoardAnalysis(self._engine)
-        self._battery_slots = {
-            pos: slot for slot, pos in enumerate(problem.battery_positions)
-        }
-
-        self._emergency_slots = {
-            pos: slot for slot, pos in enumerate(problem.emergency_positions)
-        }
+        self.board_views = BoardViewFactory(self.analysis)
 
         self.restart()
 
@@ -80,16 +74,13 @@ class PlayProgress:
             before = self.state
             after = preview if preview is not None else before
 
-        return BoardView(
-            self.analysis.power_diff(before, after),
-            preview_position,
-            cursor_position,
-            preview is not None,
+        return self.board_views.build(
             before,
             after,
-            self._battery_slots,
-            self._emergency_slots,
-            {
+            preview_position=preview_position,
+            cursor_position=cursor_position,
+            is_preview=preview is not None,
+            rotating_wires={
                 pos: WirePose(rotation.mask, rotation.angle)
                 for pos, rotation in self._rotations.items()
             },

@@ -3,10 +3,10 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from game_solver.game import State
+from game_solver.game import Problem, State
 from game_solver.game.wire import WireMask
 
-from .board_analysis import PowerDiff
+from .board_analysis import BoardAnalysis, PowerDiff
 
 
 @dataclass(frozen=True)
@@ -41,6 +41,7 @@ class BoardView:
     power_diff: PowerDiff
     preview_position: tuple[int, int] | None
     cursor_position: tuple[int, int] | None
+    action_position: tuple[int, int] | None
     is_preview: bool
 
     _before: State
@@ -96,6 +97,60 @@ class BoardView:
             and after.emergency_ever_powered[slot]
         )
         return EmergencyDisplay(remaining_before, remaining_after, awarded)
+
+
+class BoardViewFactory:
+    """公式状態から盤面描画用の表示情報を作る。"""
+
+    def __init__(self, analysis: BoardAnalysis) -> None:
+        """同じ問題の通電判定キャッシュと施設ごとの状態の位置を共有する。"""
+
+        self._analysis = analysis
+        self._battery_slots = {
+            pos: slot for slot, pos in enumerate(self.problem.battery_positions)
+        }
+        self._emergency_slots = {
+            pos: slot for slot, pos in enumerate(self.problem.emergency_positions)
+        }
+
+    @property
+    def problem(self) -> Problem:
+        """表示情報の生成対象となる固定の問題を返す。"""
+
+        return self._analysis.problem
+
+    def build(
+        self,
+        before: State,
+        after: State,
+        *,
+        preview_position: tuple[int, int] | None = None,
+        cursor_position: tuple[int, int] | None = None,
+        action_position: tuple[int, int] | None = None,
+        is_preview: bool = False,
+        rotating_wires: Mapping[tuple[int, int], WirePose] | None = None,
+    ) -> BoardView:
+        """前後の状態差分と任意の描画情報から、一フレームの表示状態を作る。"""
+
+        return BoardView(
+            power_diff=self._analysis.power_diff(before, after),
+            preview_position=preview_position,
+            cursor_position=cursor_position,
+            action_position=action_position,
+            is_preview=is_preview,
+            _before=before,
+            _after=after,
+            _battery_slots=self._battery_slots,
+            _emergency_slots=self._emergency_slots,
+            _rotating_wires=rotating_wires if rotating_wires is not None else {},
+        )
+
+    def snapshot(
+        self, state: State, *, action_position: tuple[int, int] | None = None
+    ) -> BoardView:
+        """確定状態を、回転・通電の変化を伴わない静的な盤面として返す。"""
+
+        return self.build(state, state, action_position=action_position)
 
 
 @dataclass(frozen=True)
