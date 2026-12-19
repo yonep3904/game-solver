@@ -51,23 +51,31 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
     return args
 
 
-def run(args: Namespace) -> int:
+def run(
+    solvers: list[Path],
+    n: int,
+    seed_start: int,
+    time_limit: float,
+    *,
+    csv_path: Path | None,
+    append: bool,
+) -> int:
     """対戦を実行し、統計と順位を出力する。"""
 
-    if args.csv is not None and args.csv.exists():
-        if not args.append:
-            raise ValueError(f"CSV already exists: {args.csv} (use --append)")
+    if csv_path is not None and csv_path.exists():
+        if not append:
+            raise ValueError(f"CSV already exists: {csv_path} (use --append)")
         # 追記先の形式を対戦開始前に確認する
-        MatchRecords.from_csv(args.csv)
+        MatchRecords.from_csv(csv_path)
 
     # 1ファイルを1候補として扱い、同一ファイルの重複指定をまとめる。
-    paths = list(dict.fromkeys(path.resolve() for path in args.solvers))
-    seeds = range(args.seed_start, args.seed_start + args.n)
+    paths = list(dict.fromkeys(path.resolve() for path in solvers))
+    seeds = range(seed_start, seed_start + n)
     result = run_arena(
         Game(),
         paths,
         seeds,
-        args.time_limit,
+        time_limit,
         solver_type=Solver,
         codec=WiringActionCodec(),
         setup_limit=SOLVER_SETUP_LIMIT_SEC,
@@ -87,22 +95,28 @@ def run(args: Namespace) -> int:
     for ranked in rank_solvers(result, expected_solvers=paths, expected_seeds=seeds):
         print(ranked)
 
-    if args.csv is not None:
-        result.to_csv(args.csv, append=args.append)
+    if csv_path is not None:
+        result.to_csv(csv_path, append=append)
 
     return int(any(record.status != "ok" for record in result))
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(args: Namespace) -> int:
     """参加者向け対戦を実行し、終了コードを返す。"""
 
-    args = parse_args(argv)
     try:
-        return run(args)
+        return run(
+            args.solvers,
+            args.n,
+            args.seed_start,
+            args.time_limit,
+            csv_path=args.csv,
+            append=args.append,
+        )
     except (OSError, ValueError, CsvError) as exc:
         print(exc, file=sys.stderr)
         return 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(parse_args()))

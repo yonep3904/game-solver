@@ -43,11 +43,13 @@ def test_validate_reports_all_name_errors_without_execution(
     unnamed.write_text('"""   """', encoding="utf-8")
     invalid.write_text("def invalid(:", encoding="utf-8")
 
-    assert competition.main(["validate", str(first)]) == 0
+    assert competition.main(competition.parse_args(["validate", str(first)])) == 0
     assert "TeamA" in capsys.readouterr().out
     assert (
         competition.main(
-            ["validate", *map(str, (first, second, unnamed, invalid, missing))]
+            competition.parse_args(
+                ["validate", *map(str, (first, second, unnamed, invalid, missing))]
+            )
         )
         == 1
     )
@@ -59,7 +61,12 @@ def test_validate_reports_all_name_errors_without_execution(
 
     results = tmp_path / "results.csv"
     assert (
-        competition.main(["run", str(first), str(second), "--csv", str(results)]) == 1
+        competition.main(
+            competition.parse_args(
+                ["run", str(first), str(second), "--csv", str(results)]
+            )
+        )
+        == 1
     )
     assert not results.exists()
 
@@ -89,12 +96,12 @@ def test_competition_resume_and_append(
     ]
     original = output.read_bytes()
 
-    assert competition.main(args) == 1
-    assert competition.main([*args, "--append"]) == 1
+    assert competition.main(competition.parse_args(args)) == 1
+    assert competition.main(competition.parse_args([*args, "--append"])) == 1
     assert output.read_bytes() == original
 
     # 既存の失敗試合は置き換えず、未実施の seed 11 だけ実行する。
-    assert competition.main([*args, "--resume"]) == 1
+    assert competition.main(competition.parse_args([*args, "--resume"])) == 1
     records = list(
         MatchRecords.from_csv(
             output, require_name=True, allow_duplicates=False, group_by="name"
@@ -106,22 +113,24 @@ def test_competition_resume_and_append(
 
     # 全試合記録済みのときは実行結果が増えない。
     before = output.read_bytes()
-    assert competition.main([*args, "--resume"]) == 1
+    assert competition.main(competition.parse_args([*args, "--resume"])) == 1
     assert output.read_bytes() == before
 
     assert (
         competition.main(
-            [
-                "run",
-                str(submission),
-                "-n",
-                "1",
-                "--seed-start",
-                "12",
-                "--csv",
-                str(output),
-                "--append",
-            ]
+            competition.parse_args(
+                [
+                    "run",
+                    str(submission),
+                    "-n",
+                    "1",
+                    "--seed-start",
+                    "12",
+                    "--csv",
+                    str(output),
+                    "--append",
+                ]
+            )
         )
         == 1
     )
@@ -149,7 +158,11 @@ def test_competition_persists_each_match_before_next(
     execute = Mock(return_value=interrupt_after_match())
     monkeypatch.setattr(competition, "iter_matches", execute)
     assert (
-        competition.main(["run", str(submission), "-n", "2", "--csv", str(output)])
+        competition.main(
+            competition.parse_args(
+                ["run", str(submission), "-n", "2", "--csv", str(output)]
+            )
+        )
         == 130
     )
     assert list(MatchRecords.from_csv(output)) == [record]
@@ -169,12 +182,12 @@ def test_participant_allows_duplicate_matches_when_appending(
 
     output = tmp_path / "results.csv"
     args = [str(submission), "-n", "1", "--csv", str(output)]
-    assert arena.main([str(submission), *args]) == 0
+    assert arena.main(arena.parse_args([str(submission), *args])) == 0
     assert "1位" in capsys.readouterr().out
     original = output.read_bytes()
-    assert arena.main(args) == 1
+    assert arena.main(arena.parse_args(args)) == 1
     assert output.read_bytes() == original
-    assert arena.main([*args, "--append"]) == 0
+    assert arena.main(arena.parse_args([*args, "--append"])) == 0
     records = list(MatchRecords.from_csv(output))
     assert len(records) == 2
     assert all(record.seed == 0 and record.name == "TeamA" for record in records)
@@ -204,16 +217,36 @@ def test_rank_combines_csv_and_validates_roster(
         ]
     ).to_csv(second)
     options = ["-n", "2", "--seed-start", "10", "--teams", "TeamA", "TeamB"]
-    assert competition.main(["rank", str(first), str(second), *options]) == 0
+    assert (
+        competition.main(
+            competition.parse_args(["rank", str(first), str(second), *options])
+        )
+        == 0
+    )
     output = capsys.readouterr().out
     assert "1位 TeamA 合計得点 120 平均得点 60.00 成功 1/2 最低得点 0" in output
     assert "2位 TeamB 合計得点 110 平均得点 55.00 成功 2/2 最低得点 50" in output
 
-    assert competition.main(["rank", str(second), str(first), *options]) == 0
+    assert (
+        competition.main(
+            competition.parse_args(["rank", str(second), str(first), *options])
+        )
+        == 0
+    )
     reordered = capsys.readouterr().out
     assert output == reordered
 
-    assert competition.main(["rank", str(first), str(second), *options, "TeamC"]) == 1
+    assert (
+        competition.main(
+            competition.parse_args(["rank", str(first), str(second), *options, "TeamC"])
+        )
+        == 1
+    )
     assert "TeamC seed=10" in capsys.readouterr().err
-    assert competition.main(["rank", str(first), str(first), *options]) == 1
+    assert (
+        competition.main(
+            competition.parse_args(["rank", str(first), str(first), *options])
+        )
+        == 1
+    )
     assert "Duplicate match" in capsys.readouterr().err

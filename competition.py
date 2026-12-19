@@ -68,22 +68,29 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
     return args
 
 
-def validate(args: Namespace) -> int:
+def validate(solvers: list[Path]) -> int:
     """入力ファイルのチーム名を検証し、対応関係を表示する。"""
 
-    for path, name in validate_solver_names(args.solvers).items():
+    for path, name in validate_solver_names(solvers).items():
         print(f"{name}: {path}")
 
     return 0
 
 
-def run(args: Namespace) -> int:
+def run(
+    solvers: list[Path],
+    n: int,
+    seed_start: int,
+    output: Path,
+    *,
+    append: bool,
+    resume: bool,
+) -> int:
     """公式戦を実行し、1試合ごとに CSV に記録する。"""
 
-    names = validate_solver_names(args.solvers)
-    seeds = range(args.seed_start, args.seed_start + args.n)
-    output: Path = args.csv
-    continuing = args.append or args.resume
+    names = validate_solver_names(solvers)
+    seeds = range(seed_start, seed_start + n)
+    continuing = append or resume
 
     if output.exists():
         if not continuing:
@@ -99,14 +106,14 @@ def run(args: Namespace) -> int:
     completed = {(record.name, record.seed) for record in records}
     planned = {(name, seed) for name in names.values() for seed in seeds}
     overlapping = planned.intersection(completed)
-    if overlapping and not args.resume:
+    if overlapping and not resume:
         matches = ", ".join(f"{name} seed={seed}" for name, seed in sorted(overlapping))
         raise ValueError(f"Matches already recorded: {matches} (use --resume)")
 
     def should_skip(name: str | None, path: Path, seed: int) -> bool:
         """再開時に記録済みの試合を除外する。"""
 
-        return args.resume and (name, seed) in completed
+        return resume and (name, seed) in completed
 
     # 実行前に出力先を用意し、CSV の書き込み可否も確認する
     MatchRecords().to_csv(output, append=continuing)
@@ -139,17 +146,17 @@ def run(args: Namespace) -> int:
     return int(any(record.status != "ok" for record in records))
 
 
-def rank(args: Namespace) -> int:
+def rank(csv_files: list[Path], teams: list[str], n: int, seed_start: int) -> int:
     """本戦の CSV を結合し、全予定試合を確認して順位を表示する。"""
 
     records = MatchRecords(require_name=True, allow_duplicates=False, group_by="name")
-    for path in args.csv_files:
+    for path in csv_files:
         records.extend(MatchRecords.from_csv(path))
 
     rankings = rank_solvers(
         records,
-        expected_solvers=args.teams,
-        expected_seeds=range(args.seed_start, args.seed_start + args.n),
+        expected_solvers=teams,
+        expected_seeds=range(seed_start, seed_start + n),
         group_by="name",
     )
     for summary in sorted(records.summarize(), key=lambda item: str(item.solver)):
@@ -162,16 +169,22 @@ def rank(args: Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(args: Namespace) -> int:
     """指定したサブコマンドを実行し、終了コードを返す。"""
 
-    args = parse_args(argv)
     try:
         if args.command == "validate":
-            return validate(args)
+            return validate(args.solvers)
         if args.command == "rank":
-            return rank(args)
-        return run(args)
+            return rank(args.csv_files, args.teams, args.n, args.seed_start)
+        return run(
+            args.solvers,
+            args.n,
+            args.seed_start,
+            args.csv,
+            append=args.append,
+            resume=args.resume,
+        )
     except (OSError, ValueError, CsvError) as exc:
         print(exc, file=sys.stderr)
         return 1
@@ -181,4 +194,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(parse_args()))

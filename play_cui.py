@@ -18,10 +18,10 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
     return parser.parse_args(argv)
 
 
-def run(args: Namespace) -> int:
+def run(seed: int) -> int:
     """各ターンの合法手を表示し、選ばれた操作を適用する。"""
 
-    problem = Game().create_problem(args.seed)
+    problem = Game().create_problem(seed)
     session = GameSession(problem)
     color = sys.stdout.isatty()
 
@@ -50,5 +50,11 @@ def run(args: Namespace) -> int:
     return 0
 
 
+def main(args: Namespace) -> int:
+    """指定された seed の手動プレイを開始する。"""
+
+    return run(args.seed)
+
+
 if __name__ == "__main__":
-    raise SystemExit(run(parse_args()))
+    raise SystemExit(main(parse_args()))
