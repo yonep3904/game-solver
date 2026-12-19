@@ -74,17 +74,29 @@ _PLANT_ICON_POINTS: Final = ((1, 2), (-1, 0), (0, 0), (-1, -2), (2, 0.5), (0, 0.
 _FACILITY_FONT_MIN: Final = 9
 _FACILITY_FONT_RATIO: Final = 0.26
 
-# 蓄電ゲージと緊急施設の目印
+# 蓄電ゲージと蓄電施設の目印
 _CHARGE_SEGMENT_MAX_GAP: Final = 8
 _CHARGE_SEGMENT_GAP_RATIO: Final = 0.12
-_FACILITY_MARK_OFFSET_RATIO: Final = 0.34
-_FACILITY_MARK_RADIUS_RATIO: Final = 0.05
-_FACILITY_MARK_MAX_RADIUS: Final = 3
-_EMERGENCY_LABEL_X_RATIO: Final = 0.44
-_EMERGENCY_LABEL_Y_RATIO: Final = 0.36
-_EMERGENCY_FONT_MIN: Final = 7
-_EMERGENCY_FONT_RATIO: Final = 0.16
-_EMERGENCY_URGENT_TURNS: Final = 2
+_BATTERY_MARK_OFFSET_RATIO: Final = 0.34
+_BATTERY_MARK_RADIUS_RATIO: Final = 0.05
+_BATTERY_MARK_MAX_RADIUS: Final = 3
+
+# 緊急施設の締め切りバッジとボーナス点
+_EMERGENCY_BADGE_OFFSET_RATIO: Final = 0.36
+_EMERGENCY_BADGE_RADIUS_RATIO: Final = 0.22
+_EMERGENCY_BADGE_MIN_RADIUS: Final = 8
+_EMERGENCY_BADGE_SEGMENTS: Final = 32
+_EMERGENCY_BADGE_COLOR: Final = (211, 51, 67)
+_EMERGENCY_BADGE_TEXT_COLOR: Final = (255, 255, 255)
+_EMERGENCY_BADGE_CHAR_WIDTH_RATIO: Final = 0.82
+_EMERGENCY_BADGE_PADDING: Final = 2
+# 等倍の文字描画で生じる水平方向のずれを桁数の偶奇に応じて補正する
+_EMERGENCY_BADGE_ODD_DIGIT_X_OFFSET: Final = -0.75
+_EMERGENCY_BADGE_EVEN_DIGIT_X_OFFSET: Final = -0.25
+_EMERGENCY_BONUS_X_RATIO: Final = 0.44
+_EMERGENCY_BONUS_Y_RATIO: Final = 0.27
+_EMERGENCY_FONT_MIN: Final = 9
+_EMERGENCY_FONT_RATIO: Final = 0.24
 
 
 def _mix(a: RGB, b: RGB, fraction: float) -> RGB:
@@ -352,64 +364,99 @@ class BoardRenderer:
         )
 
         if isinstance(cell, BatteryFacility):
-            self._facility_mark(cx, cy, STORED_COLOR)
+            self._battery_mark(cx, cy)
         elif isinstance(cell, EmergencyFacility):
             emergency = self.lighting.board.emergency_at(x, y, cell.deadline)
             remaining = self.lighting.emergency_remaining(x, y, emergency)
             if remaining:
-                self._facility_mark(cx, cy, PINK)
-                self._emergency_labels(
-                    x,
-                    y,
-                    remaining,
-                    cell.bonus,
-                    bonus_color=VIOLET if emergency.awarded else PINK,
-                )
+                self._emergency_labels(x, y, remaining, cell.bonus)
 
-    def _facility_mark(self, cx: float, cy: float, color: RGB) -> None:
-        """マスの左上に施設の種類を示す点を添える。"""
+    def _battery_mark(self, cx: float, cy: float) -> None:
+        """マスの左上に蓄電施設を示す黄色の点を添える。"""
 
-        offset = self.cell_size * _FACILITY_MARK_OFFSET_RATIO
+        offset = self.cell_size * _BATTERY_MARK_OFFSET_RATIO
         arcade.draw_circle_filled(
             cx - offset,
             cy + offset,
             min(
-                _FACILITY_MARK_MAX_RADIUS,
-                self.cell_size * _FACILITY_MARK_RADIUS_RATIO,
+                _BATTERY_MARK_MAX_RADIUS,
+                self.cell_size * _BATTERY_MARK_RADIUS_RATIO,
             ),
-            color,
+            STORED_COLOR,
         )
 
-    def _emergency_labels(
-        self, x: int, y: int, remaining: int, bonus: int, *, bonus_color: RGB
-    ) -> None:
+    def _emergency_labels(self, x: int, y: int, remaining: int, bonus: int) -> None:
         """右上に残りターン数、右下に未獲得のボーナス点を表示する。"""
 
         cx, cy = self.center(x, y)
-        right = cx + self.cell_size * _EMERGENCY_LABEL_X_RATIO
-        offset = self.cell_size * _EMERGENCY_LABEL_Y_RATIO
         size = max(_EMERGENCY_FONT_MIN, self.cell_size * _EMERGENCY_FONT_RATIO)
+        self._deadline_badge(x, y, remaining, size)
+
+        # ボーナス点は円枠と多少重なる位置に大きめの文字で表示する
         self.labels.draw(
-            f"{x}:{y}:deadline",
-            f"◷{remaining}",
-            right,
-            cy + offset,
+            f"{x}:{y}:bonus",
+            f"+{bonus}",
+            cx + self.cell_size * _EMERGENCY_BONUS_X_RATIO,
+            cy - self.cell_size * _EMERGENCY_BONUS_Y_RATIO,
             size,
-            STORED_COLOR if remaining <= _EMERGENCY_URGENT_TURNS else PINK,
+            VIOLET,
             mono=True,
             bold=True,
             anchor_x="right",
         )
+
+    def _deadline_badge(self, x: int, y: int, remaining: int, size: float) -> None:
+        """マスの右上に、残りターン数を白文字の赤い通知バッジで描く。"""
+
+        cx, cy = self.center(x, y)
+        offset = self.cell_size * _EMERGENCY_BADGE_OFFSET_RATIO
+        bx, by = cx + offset, cy + offset
+        radius = max(
+            _EMERGENCY_BADGE_MIN_RADIUS, self.cell_size * _EMERGENCY_BADGE_RADIUS_RATIO
+        )
+        text = str(remaining)
+
+        # 桁数が増えたときは円の左右を伸ばし、数字を収める
+        half_width = max(
+            radius,
+            len(text) * size * _EMERGENCY_BADGE_CHAR_WIDTH_RATIO / 2
+            + _EMERGENCY_BADGE_PADDING,
+        )
+        extension = half_width - radius
+        if extension > 0:
+            arcade.draw_rect_filled(
+                arcade.XYWH(bx, by, extension * 2, radius * 2), _EMERGENCY_BADGE_COLOR
+            )
+            arcade.draw_circle_filled(
+                bx - extension,
+                by,
+                radius,
+                _EMERGENCY_BADGE_COLOR,
+                num_segments=_EMERGENCY_BADGE_SEGMENTS,
+            )
+        arcade.draw_circle_filled(
+            bx + extension,
+            by,
+            radius,
+            _EMERGENCY_BADGE_COLOR,
+            num_segments=_EMERGENCY_BADGE_SEGMENTS,
+        )
+
+        text_x_offset = (
+            _EMERGENCY_BADGE_ODD_DIGIT_X_OFFSET
+            if len(text) % 2
+            else _EMERGENCY_BADGE_EVEN_DIGIT_X_OFFSET
+        )
         self.labels.draw(
-            f"{x}:{y}:bonus",
-            f"+{bonus}",
-            right,
-            cy - offset,
+            f"{x}:{y}:deadline",
+            text,
+            bx + text_x_offset,
+            by,
             size,
-            bonus_color,
+            _EMERGENCY_BADGE_TEXT_COLOR,
             mono=True,
             bold=True,
-            anchor_x="right",
+            anchor_x="center",
         )
 
     def _battery_ring(
