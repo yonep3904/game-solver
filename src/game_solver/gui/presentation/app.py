@@ -1,12 +1,14 @@
 """手動プレイとソルバ再生の起動入口。"""
 
 import arcade
+from pyglet.font.base import Font
+from pyglet.gl import GL_LINEAR
 
 from game_solver.core import MatchResult
 from game_solver.game import Action, Problem
 
 from ..logic import SolverReplay
-from .interface import HEIGHT, WIDTH
+from .interface import HEIGHT, WIDTH, WINDOW_SCALE
 from .play_views import SolverReplayView
 from .title_view import TitleView
 
@@ -14,7 +16,16 @@ from .title_view import TitleView
 def _create_window() -> arcade.Window:
     """共通の設定でウィンドウを作る。"""
 
-    return arcade.Window(WIDTH, HEIGHT, "Grid Restore / Arcade", antialiasing=True)
+    # 文字のテクスチャを線形補間し、斜線や曲線を滑らかに表示する。
+    Font.texture_min_filter = GL_LINEAR
+    Font.texture_mag_filter = GL_LINEAR
+
+    return arcade.Window(
+        round(WIDTH * WINDOW_SCALE),
+        round(HEIGHT * WINDOW_SCALE),
+        "Grid Restore / Arcade",
+        antialiasing=True,
+    )
 
 
 def run_game(seed: int | None = None) -> None:

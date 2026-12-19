@@ -1,7 +1,15 @@
 """描画フレームワークから独立した GUI の進行と演出計算。"""
 
 from .board_analysis import BoardAnalysis, FacilityAward, PowerChange, PowerDiff
-from .board_view import BatteryDisplay, BoardView, ScorePreview, WirePose
+from .board_view import (
+    BatteryDisplay,
+    BoardView,
+    BoardViewFactory,
+    EmergencyDisplay,
+    ScorePreview,
+    WirePose,
+)
+from .history_review import HistoryReview
 from .manual_play import ManualPlay
 from .rotation import Rotation
 from .settings import BoardSettings
@@ -14,7 +22,10 @@ __all__ = [
     "BoardAnalysis",
     "BoardSettings",
     "BoardView",
+    "BoardViewFactory",
+    "EmergencyDisplay",
     "FacilityAward",
+    "HistoryReview",
     "ManualPlay",
     "PointEvent",
     "PowerChange",

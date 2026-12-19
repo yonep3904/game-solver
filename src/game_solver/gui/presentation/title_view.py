@@ -6,18 +6,23 @@ from typing import Final
 
 import arcade
 from arcade import Sprite, SpriteList
-from arcade.gui import UIManager
 
 from ..logic import BoardSettings, ManualPlay
 from .interface import (
-    FRAME,
-    MINT,
-    MUTED,
-    PANEL,
-    PINK,
+    ACCENT_COLOR,
+    BORDER_COLOR,
+    EFFECT_TEXTURE_COLOR,
+    INACTIVE_COLOR,
+    MUTED_TEXT_COLOR,
+    PANEL_COLOR,
+    POWERED_COLOR,
+    TITLE_CIRCUIT_GLOW_COLOR,
+    TITLE_CIRCUIT_TRACE_COLOR,
+    WARNING_COLOR,
     Labels,
     add_button,
     backdrop,
+    create_ui_manager,
     draw_shortcut,
 )
 from .play_views import ManualGameView
@@ -41,7 +46,6 @@ _START_SHORTCUT_POSITION: Final = (207, 22)
 
 # 回路図を流れる光のスプライト
 _TITLE_HALO_TEXTURE_SIZE: Final = 128
-_TITLE_HALO_COLOR: Final = (255, 255, 255, 255)
 _TITLE_HALO_SCALE: Final = 1.8
 _TITLE_HALO_ALPHA: Final = 130
 
@@ -55,14 +59,51 @@ _CIRCUIT_BRANCHES: Final = (
 )
 
 # 回路図の線幅・配色と、光が移動する速さ
-_CIRCUIT_GLOW_COLOR: Final = (20, 51, 61)
 _CIRCUIT_GLOW_WIDTH: Final = 18
-_CIRCUIT_TRACE_COLOR: Final = (48, 146, 130)
 _CIRCUIT_TRACE_WIDTH: Final = 3
 _CIRCUIT_NODE_RADIUS: Final = 12
 _CIRCUIT_NODE_STROKE: Final = 2
 _CIRCUIT_EDGES_PER_SECOND: Final = 1.25
+_CIRCUIT_FADE_IN_SECONDS: Final = 0.25
+_CIRCUIT_FADE_OUT_SECONDS: Final = 0.80
+_CIRCUIT_PAUSE_SECONDS: Final = 0.25
 _CIRCUIT_HEAD_RADIUS: Final = 4
+_CIRCUIT_HEAD_ALPHA: Final = 255
+
+
+def _circuit_light(elapsed: float) -> tuple[tuple[float, float], float] | None:
+    """周回中の光の座標と半径・明るさの倍率を返す。消灯中は None。"""
+
+    edge_count = len(_CIRCUIT_PATH) - 1
+    travel_seconds = edge_count / _CIRCUIT_EDGES_PER_SECOND
+    cycle_seconds = (
+        _CIRCUIT_FADE_IN_SECONDS
+        + travel_seconds
+        + _CIRCUIT_FADE_OUT_SECONDS
+        + _CIRCUIT_PAUSE_SECONDS
+    )
+    elapsed %= cycle_seconds
+
+    # 始点で光を短時間だけ広げ、通常の大きさに達してから移動する
+    if elapsed < _CIRCUIT_FADE_IN_SECONDS:
+        return _CIRCUIT_PATH[0], elapsed / _CIRCUIT_FADE_IN_SECONDS
+
+    elapsed -= _CIRCUIT_FADE_IN_SECONDS
+
+    # 終点に到達したら光を収縮させ、その後に短い消灯時間を設ける
+    if elapsed >= travel_seconds:
+        fading = elapsed - travel_seconds
+        if fading >= _CIRCUIT_FADE_OUT_SECONDS:
+            return None
+        return _CIRCUIT_PATH[-1], 1 - fading / _CIRCUIT_FADE_OUT_SECONDS
+
+    # 移動中は経過時間を辺番号と辺内の進捗に分け、光の位置を補間する
+    progress = elapsed * _CIRCUIT_EDGES_PER_SECOND
+    index = min(int(progress), edge_count - 1)
+    part = progress - index
+    x1, y1 = _CIRCUIT_PATH[index]
+    x2, y2 = _CIRCUIT_PATH[index + 1]
+    return (x1 + (x2 - x1) * part, y1 + (y2 - y1) * part), 1.0
 
 
 class TitleView(arcade.View):
@@ -76,7 +117,7 @@ class TitleView(arcade.View):
         self.error = ""
         self.labels = Labels()
         self.elapsed = 0.0
-        self.ui = UIManager()
+        self.ui = create_ui_manager()
 
         add_button(
             self.ui,
@@ -89,11 +130,11 @@ class TitleView(arcade.View):
         self._halo_list: SpriteList[Sprite] = SpriteList()
         self._halo = Sprite(
             arcade.make_soft_circle_texture(
-                _TITLE_HALO_TEXTURE_SIZE, _TITLE_HALO_COLOR
+                _TITLE_HALO_TEXTURE_SIZE, EFFECT_TEXTURE_COLOR
             ),
             scale=_TITLE_HALO_SCALE,
         )
-        self._halo.color = MINT
+        self._halo.color = POWERED_COLOR
         self._halo.alpha = _TITLE_HALO_ALPHA
         self._halo_list.append(self._halo)
 
@@ -159,28 +200,29 @@ class TitleView(arcade.View):
         """タイトル、seed 欄、動く回路図を描く。"""
 
         self.clear()
+        self.ui.camera.use()
         backdrop()
 
         draw = self.labels.draw
         draw("title_a", "GRID", *_TITLE_FIRST_LINE, bold=True)
-        draw("title_b", "RESTORE", *_TITLE_SECOND_LINE, MINT, bold=True)
+        draw("title_b", "RESTORE", *_TITLE_SECOND_LINE, ACCENT_COLOR, bold=True)
         draw(
             "purpose",
             "Rotate the wires. Bring the city back online.",
             *_DESCRIPTION_LABEL,
-            MUTED,
+            MUTED_TEXT_COLOR,
         )
 
         # 入力欄の枠、現在の入力値、入力エラーを描く
-        draw("seed_label", "BOARD SEED", *_SEED_HEADING, MUTED, mono=True)
+        draw("seed_label", "BOARD SEED", *_SEED_HEADING, MUTED_TEXT_COLOR, mono=True)
 
         field = _SEED_FIELD
-        arcade.draw_rect_filled(field, PANEL)
-        arcade.draw_rect_outline(field, FRAME)
+        arcade.draw_rect_filled(field, PANEL_COLOR)
+        arcade.draw_rect_outline(field, BORDER_COLOR)
         draw("seed", self.seed or "Random if empty", *_SEED_LABEL, mono=True)
 
         if self.error:
-            draw("error", self.error, *_ERROR_LABEL, PINK)
+            draw("error", self.error, *_ERROR_LABEL, WARNING_COLOR)
 
         self._draw_circuit()
         draw_shortcut(
@@ -193,33 +235,44 @@ class TitleView(arcade.View):
 
         nodes = _CIRCUIT_PATH
         for (x1, y1), (x2, y2) in pairwise(nodes):
-            arcade.draw_line(x1, y1, x2, y2, _CIRCUIT_GLOW_COLOR, _CIRCUIT_GLOW_WIDTH)
-            arcade.draw_line(x1, y1, x2, y2, _CIRCUIT_TRACE_COLOR, _CIRCUIT_TRACE_WIDTH)
+            arcade.draw_line(
+                x1, y1, x2, y2, TITLE_CIRCUIT_GLOW_COLOR, _CIRCUIT_GLOW_WIDTH
+            )
+            arcade.draw_line(
+                x1, y1, x2, y2, TITLE_CIRCUIT_TRACE_COLOR, _CIRCUIT_TRACE_WIDTH
+            )
 
         for x1, y1, x2, y2 in _CIRCUIT_BRANCHES:
-            arcade.draw_line(x1, y1, x2, y2, FRAME, _CIRCUIT_TRACE_WIDTH)
+            arcade.draw_line(x1, y1, x2, y2, INACTIVE_COLOR, _CIRCUIT_TRACE_WIDTH)
 
         # 主経路の節と分岐の端点に丸い接点を描く
         for x, y in (*nodes, *_CIRCUIT_BRANCH_ENDS):
-            arcade.draw_circle_filled(x, y, _CIRCUIT_NODE_RADIUS, PANEL)
+            arcade.draw_circle_filled(x, y, _CIRCUIT_NODE_RADIUS, PANEL_COLOR)
             arcade.draw_circle_outline(
                 x,
                 y,
                 _CIRCUIT_NODE_RADIUS,
-                MINT if (x, y) in nodes else FRAME,
+                POWERED_COLOR if (x, y) in nodes else INACTIVE_COLOR,
                 _CIRCUIT_NODE_STROKE,
             )
 
-        # 経過時間を辺番号と辺内の進捗に分け、光の位置を補間する
-        progress = self.elapsed * _CIRCUIT_EDGES_PER_SECOND % (len(nodes) - 1)
-        index = int(progress)
+        # 消灯時間には光を描かず、半径と明るさを同じ割合で変える
+        light = _circuit_light(self.elapsed)
+        if light is None:
+            return
 
-        part = progress - index
-        x1, y1 = nodes[index]
-        x2, y2 = nodes[index + 1]
+        position, scale = light
+        if scale <= 0:
+            return
 
-        self._halo.position = x1 + (x2 - x1) * part, y1 + (y2 - y1) * part
+        self._halo.position = position
+        self._halo.scale = _TITLE_HALO_SCALE * scale
+        self._halo.alpha = round(_TITLE_HALO_ALPHA * scale)
 
         ctx = self.window.ctx
         self._halo_list.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
-        arcade.draw_circle_filled(*self._halo.position, _CIRCUIT_HEAD_RADIUS, MINT)
+        arcade.draw_circle_filled(
+            *position,
+            _CIRCUIT_HEAD_RADIUS * scale,
+            (*POWERED_COLOR, round(_CIRCUIT_HEAD_ALPHA * scale)),
+        )

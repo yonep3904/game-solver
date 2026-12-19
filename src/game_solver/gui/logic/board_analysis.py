@@ -16,6 +16,7 @@ from game_solver.game import (
     Facility,
     GameEngine,
     PowerPlant,
+    Problem,
     Rotate,
     State,
 )
@@ -72,6 +73,8 @@ class FacilityAward:
 
     @property
     def total(self) -> int:
+        """基本点とボーナスを合計した加点を返す。"""
+
         return self.points + self.bonus
 
 
@@ -84,6 +87,12 @@ class BoardAnalysis:
         self._problem = engine.problem
         self._engine = engine
         self.power_diff = lru_cache(maxsize=_LRU_CACHE_SIZE)(self.power_diff)
+
+    @property
+    def problem(self) -> Problem:
+        """表示用の解析が対象とする固定の問題を返す。"""
+
+        return self._problem
 
     def wire_mask(self, state: State, x: int, y: int) -> WireMask:
         """指定マスの現在の配線マスクを返す。配線以外や盤外は 0。"""
@@ -109,6 +118,40 @@ class BoardAnalysis:
         sorted_choices = choices[start_index:] + choices[:start_index]
 
         return tuple(Rotate(x, y, mask) for mask in sorted_choices[1:])
+
+    def rotatable_positions(self, state: State) -> tuple[tuple[int, int], ...]:
+        """現在の合法な回転手が存在するマスを行優先順に返す。"""
+
+        positions = {
+            (action.y, action.x)
+            for action in self._engine.legal_actions(state)
+            if isinstance(action, Rotate)
+        }
+        return tuple((x, y) for y, x in sorted(positions))
+
+    def next_rotatable_position(
+        self, state: State, origin: tuple[int, int], dx: int, dy: int
+    ) -> tuple[int, int]:
+        """指定方向の次の回転可能マスを求め、候補がなければ元の位置を返す。"""
+
+        ox, oy = origin
+        candidates: list[tuple[bool, int, int, int, int]] = []
+
+        for x, y in self.rotatable_positions(state):
+            # 移動方向への距離と、その方向に直交するずれを求める
+            forward = (x - ox) * dx + (y - oy) * dy
+            lateral = abs((x - ox) * dy - (y - oy) * dx)
+            if forward <= 0:
+                continue
+
+            # 直線上の候補を優先し、なければマンハッタン距離・横方向のずれ・行優先順で選ぶ
+            candidates.append((lateral != 0, forward + lateral, lateral, y, x))
+
+        if not candidates:
+            return origin
+
+        _, _, _, y, x = min(candidates)
+        return x, y
 
     def power_diff(self, before: State, after: State) -> PowerDiff:
         """外部通電の変化を行優先の二次元配列で返す。"""

@@ -1,21 +1,30 @@
 """手動プレイとソルバ再生に固有の画面操作と表示。"""
 
 from collections.abc import Callable
+from typing import Final
 
 import arcade
 
 from ..logic import ManualPlay, SolverReplay
 from .game_view import GameView
-from .interface import add_button
-from .result import TITLE_BUTTON_AREA, draw_replay_result
+from .interface import Shortcut, add_button
+from .result import draw_replay_result
 from .sidebar import (
     CONFIRM_AREA,
+    MANUAL_SHORTCUTS,
     RESET_AREA,
     WAIT_AREA,
-    draw_manual_shortcuts,
     draw_manual_sidebar,
     draw_replay_sidebar,
 )
+
+# 盤面座標の y 軸は下向きに増える
+_CURSOR_DIRECTIONS: Final = {
+    arcade.key.UP: (0, -1),
+    arcade.key.DOWN: (0, 1),
+    arcade.key.LEFT: (-1, 0),
+    arcade.key.RIGHT: (1, 0),
+}
 
 
 class ManualGameView(GameView[ManualPlay]):
@@ -30,12 +39,10 @@ class ManualGameView(GameView[ManualPlay]):
             play,
             seed,
             retry_label="Play again",
+            return_to_title=return_to_title,
         )
 
         self._return_to_title = return_to_title
-        self.title_button = add_button(
-            self.ui, TITLE_BUTTON_AREA, "Return to title", return_to_title
-        )
 
         self.confirm = add_button(
             self.ui,
@@ -58,16 +65,22 @@ class ManualGameView(GameView[ManualPlay]):
         )
         self._sync_mode_buttons()
 
-    def _on_board_click(self, x: int, y: int) -> None:
-        """盤面のクリックから回転候補を選ぶ。"""
+    def _on_board_hover(self, position: tuple[int, int] | None) -> None:
+        """マウスが指すマスを操作対象にする。"""
 
-        if not self.play.accepts_input:
-            return
+        self.play.set_cursor(position)
 
-        pos = self.board.position_at(x, y)
-        if pos is not None:
-            self.play.select(*pos)
-            self._sync_mode_buttons()
+    def _on_board_click(self, position: tuple[int, int] | None) -> None:
+        """クリックしたマスを操作対象にして回転候補を切り替える。"""
+
+        self.play.set_cursor(position)
+        self._cycle_rotation()
+
+    def _cycle_rotation(self) -> None:
+        """操作対象の回転候補を切り替え、手動ボタンの状態を更新する。"""
+
+        self.play.cycle_rotation()
+        self._sync_mode_buttons()
 
     def _confirm(self) -> None:
         """確定可能な候補があるときに回転を確定する。"""
@@ -89,20 +102,19 @@ class ManualGameView(GameView[ManualPlay]):
         self._sync_mode_buttons()
 
     def _on_board_key(self, symbol: int) -> None:
-        """確定、待機、取消のキー操作を処理する。"""
+        """操作対象の移動、回転、確定、待機、取消のキー操作を処理する。"""
 
         if self.play.accepts_input:
-            if symbol == arcade.key.ENTER:
+            if symbol in _CURSOR_DIRECTIONS:
+                self.play.move_cursor(*_CURSOR_DIRECTIONS[symbol])
+            elif symbol == arcade.key.TAB:
+                self._cycle_rotation()
+            elif symbol == arcade.key.ENTER:
                 self._confirm()
             elif symbol == arcade.key.SPACE:
                 self._wait()
             elif symbol == arcade.key.ESCAPE:
                 self._reset()
-
-    def _rotatable_hover(self, hover: tuple[int, int] | None) -> tuple[int, int] | None:
-        """現在選択できる配線だけにホバー枠を表示する。"""
-
-        return hover if hover is not None and self.play.can_rotate_at(*hover) else None
 
     def _draw_mode_sidebar(self) -> None:
         """手動プレイのサイドバーを描く。"""
@@ -113,8 +125,10 @@ class ManualGameView(GameView[ManualPlay]):
             is_animating=self.play.progress.effects is not None,
         )
 
-        if not self.play.progress.finished:
-            draw_manual_shortcuts(self.labels)
+    def _mode_shortcuts(self) -> tuple[Shortcut, ...]:
+        """プレイ中の手動操作ガイドを返す。"""
+
+        return MANUAL_SHORTCUTS if not self.play.progress.finished else ()
 
     def _on_result_escape(self) -> None:
         """手動プレイのリザルトからタイトルに戻る。"""
@@ -129,7 +143,6 @@ class ManualGameView(GameView[ManualPlay]):
         self.confirm.disabled = not play.can_confirm
         self.wait.disabled = not play.accepts_input
         self.reset.disabled = not play.can_confirm
-        self.title_button.visible = play.progress.finished
 
         for button in (self.confirm, self.wait, self.reset):
             button.visible = not play.progress.finished

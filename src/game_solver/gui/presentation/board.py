@@ -22,63 +22,88 @@ from game_solver.game import (
 from ..logic import BoardView, TurnEffects
 from ..logic.board_analysis import DIRECTIONS
 from .interface import (
-    FRAME,
-    INK,
-    MINT,
-    MUTED,
-    PINK,
+    ACCENT_COLOR,
+    CURSOR_COLOR,
+    EFFECT_TEXTURE_COLOR,
+    EMERGENCY_BADGE_COLOR,
+    EMERGENCY_BADGE_TEXT_COLOR,
+    EMERGENCY_COLOR,
+    EMPTY_TILE_COLOR,
+    INACTIVE_COLOR,
+    MUTED_TEXT_COLOR,
+    NODE_BACKGROUND_COLOR,
+    OCCUPIED_TILE_COLOR,
     POWERED_COLOR,
     RGB,
-    RGBA,
     STORED_COLOR,
-    VIOLET,
+    TEXT_COLOR,
+    UNPOWERED_COLOR,
+    WARNING_COLOR,
     Labels,
 )
 from .lighting import Lighting, TileLight
 
-# 盤面の描画領域と消灯時の配線色
+# 盤面の描画領域
 BOARD_AREA: Final = arcade.LBWH(53, 65, 681, 576)
-_OFF: Final = (61, 85, 110)
+_DETAIL_LABEL: Final = (53, 687, 11)
 
 # 接続口のビットと、右向きを起点とした時計回りの角度
 _DIRECTIONS: Final = ((RIGHT, 0), (DOWN, 90), (LEFT, 180), (UP, 270))
 
 # 通電マスの発光スプライト
 _HALO_TEXTURE_SIZE: Final = 128
-_HALO_TEXTURE_COLOR: Final = (255, 255, 255, 255)
 _HALO_REFERENCE_SIZE: Final = 95
 _HALO_ALPHA: Final = 94
 _MAX_HALO_INTENSITY: Final = 1.5
 
 # タイルの背景色、隙間、選択枠
-_OCCUPIED_TILE_COLOR: Final[RGBA] = (22, 36, 54, 255)
-_EMPTY_TILE_COLOR: Final[RGBA] = (13, 22, 36, 255)
 _TILE_GAP: Final = 3
 _TILE_OUTLINE_INSET: Final = 6
+_LOSS_CURSOR_OUTLINE_INSET: Final = 10
 _TILE_OUTLINE_STROKE: Final = 1
 _SELECTION_STROKE: Final = 2
 
 # 配線の太さと、マス境界まで描くための補正
 _WIRE_WIDTH: Final = 5
 _WIRE_CENTER_OFFSET: Final = 0.25
-_WIRE_OVERLAP: Final = 1
+_WIRE_OVERLAP: Final = _WIRE_WIDTH / 2
 
 # 発電所・施設の円形アイコンと接続線
-_NODE_RADIUS_RATIO: Final = 0.29
-_NODE_PORT_STROKE: Final = 4
-_NODE_OUTLINE_STROKE: Final = 2
-_NODE_FILL: Final = (13, 25, 39)
+_NODE_RADIUS_RATIO: Final = 0.35
+_NODE_OUTLINE_STROKE_RATIO: Final = 0.12
 _PLANT_ICON_MIN_SCALE: Final = 3
 _PLANT_ICON_SCALE_DIVISOR: Final = 3
-_PLANT_ICON_POINTS: Final = ((1, 2), (-1, 0), (0, 0), (-1, -2), (2, 0.5), (0, 0.5))
+# 前半の頂点をマスの中心に対して反転し、180度回転対称の稲妻を作る
+_PLANT_ICON_HALF_POINTS: Final = ((0.75, 2), (-1.45, -0.30), (-0.20, -0.30))
+_PLANT_ICON_POINTS: Final = (
+    *_PLANT_ICON_HALF_POINTS,
+    *((-x, -y) for x, y in _PLANT_ICON_HALF_POINTS),
+)
 _FACILITY_FONT_MIN: Final = 9
-_FACILITY_FONT_RATIO: Final = 0.19
+_FACILITY_FONT_RATIO: Final = 0.26
 
-# 蓄電ゲージと緊急施設の目印
-_CHARGE_BAR_GAP: Final = 4
-_CHARGE_BAR_STROKE: Final = 2
-_BONUS_MARK_OFFSET: Final = 0.8
-_BONUS_MARK_RADIUS: Final = 2.5
+# 蓄電ゲージと蓄電施設の目印
+_CHARGE_SEGMENT_MAX_GAP: Final = 8
+_CHARGE_SEGMENT_GAP_RATIO: Final = 0.12
+_BATTERY_MARK_OFFSET_RATIO: Final = 0.34
+_BATTERY_MARK_RADIUS_RATIO: Final = 0.05
+_BATTERY_MARK_MAX_RADIUS: Final = 3
+
+# 緊急施設の締め切りバッジとボーナス点
+_EMERGENCY_BADGE_OFFSET_RATIO: Final = 0.36
+_EMERGENCY_BADGE_RADIUS_RATIO: Final = 0.22
+_EMERGENCY_BADGE_MIN_RADIUS: Final = 8
+_EMERGENCY_BADGE_SEGMENTS: Final = 32
+_EMERGENCY_BADGE_CHAR_WIDTH_RATIO: Final = 0.82
+_EMERGENCY_BADGE_PADDING: Final = 2
+
+# 等倍の文字描画で生じる水平方向のずれを桁数の偶奇に応じて補正する
+_EMERGENCY_BADGE_ODD_DIGIT_X_OFFSET: Final = -0.75
+_EMERGENCY_BADGE_EVEN_DIGIT_X_OFFSET: Final = -0.25
+_EMERGENCY_BONUS_X_RATIO: Final = 0.44
+_EMERGENCY_BONUS_Y_RATIO: Final = 0.27
+_EMERGENCY_FONT_MIN: Final = 9
+_EMERGENCY_FONT_RATIO: Final = 0.24
 
 
 def _mix(a: RGB, b: RGB, fraction: float) -> RGB:
@@ -120,7 +145,7 @@ class BoardRenderer:
         self.lamps: dict[tuple[int, int], Sprite] = {}
 
         # 発光用のテクスチャを全マスで共有する
-        halo = arcade.make_soft_circle_texture(_HALO_TEXTURE_SIZE, _HALO_TEXTURE_COLOR)
+        halo = arcade.make_soft_circle_texture(_HALO_TEXTURE_SIZE, EFFECT_TEXTURE_COLOR)
 
         for y, row in enumerate(problem.board):
             for x, cell in enumerate(row):
@@ -132,7 +157,7 @@ class BoardRenderer:
                     size,
                     cx,
                     cy,
-                    _OCCUPIED_TILE_COLOR if cell is not None else _EMPTY_TILE_COLOR,
+                    OCCUPIED_TILE_COLOR if cell is not None else EMPTY_TILE_COLOR,
                 )
                 self.backgrounds.append(background)
 
@@ -181,7 +206,6 @@ class BoardRenderer:
         self,
         board: BoardView,
         effects: TurnEffects | None,
-        hover: tuple[int, int] | None,
     ) -> None:
         """盤面の表示状態を使ってタイル、配線、施設を描く。
 
@@ -190,7 +214,7 @@ class BoardRenderer:
         2. 発光の加算合成
         3. 配線の描画
         4. 電源・施設のアイコン・文字
-        5. 選択・消灯予定・ホバーの枠
+        5. 回転手・消灯予定・操作対象の枠
         """
 
         self.lighting.update(board, effects)
@@ -211,7 +235,7 @@ class BoardRenderer:
         self.halos.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
         self.traces.draw()
 
-        # 施設アイコンと選択・消灯予定・ホバーの枠を重ねる
+        # 施設アイコンと回転プレビュー・消灯予定・操作対象の枠を重ねる
         for x, y in self.lamps:
             cell = self.problem.board[y][x]
             light = self.lighting.tile(x, y)
@@ -219,25 +243,72 @@ class BoardRenderer:
             if cell is not None and not isinstance(cell, Wire):
                 self._node(x, y, cell, light)
 
-            if (x, y) == board.selected_position:
-                self._outline(x, y, MINT, _SELECTION_STROKE)
-            elif light.losing:
-                self._outline(x, y, PINK, _TILE_OUTLINE_STROKE)
-            elif (x, y) == hover:
-                self._outline(x, y, MUTED, _TILE_OUTLINE_STROKE)
+            # プレイ中の回転候補や履歴閲覧中の確定した回転手を強調する
+            if (x, y) in (board.preview_position, board.action_position):
+                self._outline(x, y, ACCENT_COLOR, _SELECTION_STROKE)
+                continue
 
-    def _outline(self, x: int, y: int, color: RGB, width: int) -> None:
+            # 消灯予定のマスが操作対象の場合は二重の枠で両方の状態を示す
+            is_cursor = (x, y) == board.cursor_position
+            if light.losing:
+                self._outline(
+                    x,
+                    y,
+                    WARNING_COLOR,
+                    _TILE_OUTLINE_STROKE,
+                    inset=_LOSS_CURSOR_OUTLINE_INSET
+                    if is_cursor
+                    else _TILE_OUTLINE_INSET,
+                )
+            if is_cursor:
+                self._outline(x, y, CURSOR_COLOR, _TILE_OUTLINE_STROKE)
+
+    def draw_detail(self, position: tuple[int, int] | None) -> None:
+        """マウスが指す施設の得点と特殊条件を画面上部に描く。"""
+
+        if position is None:
+            return
+
+        x, y = position
+        cell = self.problem.board[y][x]
+        match cell:
+            case EmergencyFacility(points=points, bonus=reward, deadline=deadline):
+                emergency = self.lighting.board.emergency_at(x, y, deadline)
+                if self.lighting.emergency_remaining(x, y, emergency):
+                    caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
+                else:
+                    caption = f"Facility  ·  {points} pt/turn"
+            case BatteryFacility(points=points, capacity=capacity):
+                caption = (
+                    f"Battery  ·  {points} pt/turn  ·  Stores {capacity} turns of power"
+                )
+            case Facility(points=points):
+                caption = f"Facility  ·  {points} pt/turn"
+            case _:
+                return
+
+        self.labels.draw("detail", caption, *_DETAIL_LABEL, MUTED_TEXT_COLOR)
+
+    def _outline(
+        self,
+        x: int,
+        y: int,
+        color: RGB,
+        width: int,
+        *,
+        inset: int = _TILE_OUTLINE_INSET,
+    ) -> None:
         """指定マスの内側に枠を描く。"""
 
         cx, cy = self.center(x, y)
-        size = self.cell_size - _TILE_OUTLINE_INSET
+        size = self.cell_size - inset
         arcade.draw_rect_outline(arcade.XYWH(cx, cy, size, size), color, width)
 
     def _wire(self, x: int, y: int, mask: int, angle: float, light: TileLight) -> None:
         """接続口のマスクと表示角度に合わせて配線を配置する。"""
 
         cx, cy = self.center(x, y)
-        color = _mix(_OFF, light.color, light.intensity)
+        color = _mix(UNPOWERED_COLOR, light.color, light.intensity)
 
         for sprite, (bit, degrees) in zip(self.wires[x, y], _DIRECTIONS, strict=True):
             sprite.visible = bool(mask & bit)
@@ -255,7 +326,12 @@ class BoardRenderer:
                 )
 
                 # Arcade では、スプライトの中心を軸に回転する
-                sprite.position = cx + offset * cos(theta), cy - offset * sin(theta)
+                # 中心側を配線幅の半分だけ伸ばし、L 字の角を埋める
+                center_offset = offset - _WIRE_OVERLAP / 2
+                sprite.position = (
+                    cx + center_offset * cos(theta),
+                    cy - center_offset * sin(theta),
+                )
                 sprite.width = offset * 2 + _WIRE_OVERLAP
                 sprite.angle = bearing
                 sprite.color = color
@@ -271,7 +347,8 @@ class BoardRenderer:
 
         cx, cy = self.center(x, y)
         radius = self.cell_size * _NODE_RADIUS_RATIO
-        color = _mix(_OFF, light.color, light.intensity)
+        stroke = min(_WIRE_WIDTH, self.cell_size * _NODE_OUTLINE_STROKE_RATIO)
+        color = _mix(UNPOWERED_COLOR, light.color, light.intensity)
 
         # 通電中の隣接配線に向けてアイコンからマス境界まで接続線を描く
         if self.lighting.board.power_diff[y][x].is_powered():
@@ -283,18 +360,22 @@ class BoardRenderer:
 
                 mask = self.lighting.board.wire_mask_at(nx, ny)
                 if mask & inlet and self.lighting.board.power_diff[ny][nx].is_powered():
+                    wire_light = self.lighting.tile(nx, ny)
                     arcade.draw_line(
                         cx,
                         cy,
                         cx + dx * self.cell_size / 2,
                         cy - dy * self.cell_size / 2,
-                        color,
-                        _NODE_PORT_STROKE,
+                        _mix(UNPOWERED_COLOR, wire_light.color, wire_light.intensity),
+                        _WIRE_WIDTH,
                     )
 
         # 円形のアイコンに発電所の稲妻または施設の基本点を載せる
-        arcade.draw_circle_filled(cx, cy, radius, _NODE_FILL)
-        arcade.draw_circle_outline(cx, cy, radius, color, _NODE_OUTLINE_STROKE)
+        arcade.draw_circle_filled(cx, cy, radius, NODE_BACKGROUND_COLOR)
+        if isinstance(cell, BatteryFacility):
+            self._battery_ring(x, y, radius, stroke, cell.capacity, color)
+        else:
+            arcade.draw_circle_outline(cx, cy, radius, color, stroke)
 
         if isinstance(cell, PowerPlant):
             t = max(_PLANT_ICON_MIN_SCALE, radius / _PLANT_ICON_SCALE_DIVISOR)
@@ -304,49 +385,141 @@ class BoardRenderer:
             )
             return
 
-        mark = (
-            "!"
-            if isinstance(cell, EmergencyFacility)
-            else "B"
-            if isinstance(cell, BatteryFacility)
-            else ""
-        )
         self.labels.draw(
             f"{x}:{y}",
-            f"{mark}{cell.points}",
+            str(cell.points),
             cx,
             cy,
             max(_FACILITY_FONT_MIN, self.cell_size * _FACILITY_FONT_RATIO),
-            INK if light.intensity else MUTED,
+            TEXT_COLOR if light.intensity else MUTED_TEXT_COLOR,
             mono=True,
             bold=True,
             anchor_x="center",
         )
 
-        # 蓄電施設には残量ゲージ、緊急施設には紫の点を添える
         if isinstance(cell, BatteryFacility):
-            ratio = self.lighting.charge(x, y) / cell.capacity
-            arcade.draw_line(
-                cx - radius,
-                cy - radius - _CHARGE_BAR_GAP,
-                cx + radius,
-                cy - radius - _CHARGE_BAR_GAP,
-                FRAME,
-                _CHARGE_BAR_STROKE,
-            )
-            if ratio:
-                arcade.draw_line(
-                    cx - radius,
-                    cy - radius - _CHARGE_BAR_GAP,
-                    cx - radius + 2 * radius * ratio,
-                    cy - radius - _CHARGE_BAR_GAP,
-                    STORED_COLOR,
-                    _CHARGE_BAR_STROKE,
-                )
+            self._battery_mark(cx, cy)
         elif isinstance(cell, EmergencyFacility):
-            arcade.draw_circle_filled(
-                cx + radius * _BONUS_MARK_OFFSET,
-                cy + radius * _BONUS_MARK_OFFSET,
-                _BONUS_MARK_RADIUS,
-                VIOLET,
+            emergency = self.lighting.board.emergency_at(x, y, cell.deadline)
+            remaining = self.lighting.emergency_remaining(x, y, emergency)
+            if remaining:
+                self._emergency_labels(x, y, remaining, cell.bonus)
+
+    def _battery_mark(self, cx: float, cy: float) -> None:
+        """マスの左上に蓄電施設を示す黄色の点を添える。"""
+
+        offset = self.cell_size * _BATTERY_MARK_OFFSET_RATIO
+        arcade.draw_circle_filled(
+            cx - offset,
+            cy + offset,
+            min(
+                _BATTERY_MARK_MAX_RADIUS,
+                self.cell_size * _BATTERY_MARK_RADIUS_RATIO,
+            ),
+            STORED_COLOR,
+        )
+
+    def _emergency_labels(self, x: int, y: int, remaining: int, bonus: int) -> None:
+        """右上に残りターン数、右下に未獲得のボーナス点を表示する。"""
+
+        cx, cy = self.center(x, y)
+        size = max(_EMERGENCY_FONT_MIN, self.cell_size * _EMERGENCY_FONT_RATIO)
+        self._deadline_badge(x, y, remaining, size)
+
+        # ボーナス点は円枠と多少重なる位置に大きめの文字で表示する
+        self.labels.draw(
+            f"{x}:{y}:bonus",
+            f"+{bonus}",
+            cx + self.cell_size * _EMERGENCY_BONUS_X_RATIO,
+            cy - self.cell_size * _EMERGENCY_BONUS_Y_RATIO,
+            size,
+            EMERGENCY_COLOR,
+            mono=True,
+            bold=True,
+            anchor_x="right",
+        )
+
+    def _deadline_badge(self, x: int, y: int, remaining: int, size: float) -> None:
+        """マスの右上に、残りターン数を白文字の赤い通知バッジで描く。"""
+
+        cx, cy = self.center(x, y)
+        offset = self.cell_size * _EMERGENCY_BADGE_OFFSET_RATIO
+        bx, by = cx + offset, cy + offset
+        radius = max(
+            _EMERGENCY_BADGE_MIN_RADIUS, self.cell_size * _EMERGENCY_BADGE_RADIUS_RATIO
+        )
+        text = str(remaining)
+
+        # 桁数が増えたときは円の左右を伸ばし、数字を収める
+        half_width = max(
+            radius,
+            len(text) * size * _EMERGENCY_BADGE_CHAR_WIDTH_RATIO / 2
+            + _EMERGENCY_BADGE_PADDING,
+        )
+        extension = half_width - radius
+        if extension > 0:
+            arcade.draw_rect_filled(
+                arcade.XYWH(bx, by, extension * 2, radius * 2), EMERGENCY_BADGE_COLOR
             )
+            arcade.draw_circle_filled(
+                bx - extension,
+                by,
+                radius,
+                EMERGENCY_BADGE_COLOR,
+                num_segments=_EMERGENCY_BADGE_SEGMENTS,
+            )
+        arcade.draw_circle_filled(
+            bx + extension,
+            by,
+            radius,
+            EMERGENCY_BADGE_COLOR,
+            num_segments=_EMERGENCY_BADGE_SEGMENTS,
+        )
+
+        text_x_offset = (
+            _EMERGENCY_BADGE_ODD_DIGIT_X_OFFSET
+            if len(text) % 2
+            else _EMERGENCY_BADGE_EVEN_DIGIT_X_OFFSET
+        )
+        self.labels.draw(
+            f"{x}:{y}:deadline",
+            text,
+            bx + text_x_offset,
+            by,
+            size,
+            EMERGENCY_BADGE_TEXT_COLOR,
+            mono=True,
+            bold=True,
+            anchor_x="center",
+        )
+
+    def _battery_ring(
+        self,
+        x: int,
+        y: int,
+        radius: float,
+        stroke: float,
+        capacity: int,
+        color: RGB,
+    ) -> None:
+        """12時方向から時計回りに蓄電容量分の区画を描く。"""
+
+        cx, cy = self.center(x, y)
+        charge = self.lighting.charge(x, y)
+        sector = 360 / capacity
+        gap = min(_CHARGE_SEGMENT_MAX_GAP, sector * _CHARGE_SEGMENT_GAP_RATIO)
+
+        # 扇形を並べ、中央を塗り直してドーナツ状のゲージにする
+        for index in range(capacity):
+            end = 450 - index * sector
+            arcade.draw_arc_filled(
+                cx,
+                cy,
+                radius * 2,
+                radius * 2,
+                color if index < charge else INACTIVE_COLOR,
+                end - sector + gap / 2,
+                end - gap / 2,
+                num_segments=max(128, capacity * 32),
+            )
+        arcade.draw_circle_filled(cx, cy, radius - stroke, NODE_BACKGROUND_COLOR)

@@ -4,7 +4,7 @@ from game_solver.game import Action, GameEngine, GameSession, Problem, State
 from game_solver.game.wire import WireMask
 
 from .board_analysis import BoardAnalysis, PowerChange
-from .board_view import BoardView, WirePose
+from .board_view import BoardView, BoardViewFactory, WirePose
 from .rotation import Rotation
 from .turn_effects import PointEvent, TurnEffects
 
@@ -17,9 +17,7 @@ class PlayProgress:
 
         self._engine = GameEngine(problem)
         self.analysis = BoardAnalysis(self._engine)
-        self._battery_slots = {
-            pos: slot for slot, pos in enumerate(problem.battery_positions)
-        }
+        self.board_views = BoardViewFactory(self.analysis)
 
         self.restart()
 
@@ -63,7 +61,8 @@ class PlayProgress:
     def board_view(
         self,
         preview: State | None = None,
-        selected_position: tuple[int, int] | None = None,
+        preview_position: tuple[int, int] | None = None,
+        cursor_position: tuple[int, int] | None = None,
     ) -> BoardView:
         """描画対象の盤面と、現在の表示角度をまとめて返す。"""
 
@@ -75,14 +74,13 @@ class PlayProgress:
             before = self.state
             after = preview if preview is not None else before
 
-        return BoardView(
-            self.analysis.power_diff(before, after),
-            selected_position,
-            preview is not None,
+        return self.board_views.build(
             before,
             after,
-            self._battery_slots,
-            {
+            preview_position=preview_position,
+            cursor_position=cursor_position,
+            is_preview=preview is not None,
+            rotating_wires={
                 pos: WirePose(rotation.mask, rotation.angle)
                 for pos, rotation in self._rotations.items()
             },
@@ -153,7 +151,7 @@ class PlayProgress:
         )
 
     def update(
-        self, dt: float, selected_position: tuple[int, int] | None = None
+        self, dt: float, preview_position: tuple[int, int] | None = None
     ) -> tuple[PointEvent, ...]:
         """時刻を進め、この更新で発生した加点を時刻順に返す。"""
 
@@ -161,7 +159,7 @@ class PlayProgress:
             rotation.advance(dt)
 
             # 回転演出が完了したマスは選択中でなければ削除する
-            if rotation.finished and pos != selected_position:
+            if rotation.finished and pos != preview_position:
                 del self._rotations[pos]
 
         return self._advance_effects(dt)
