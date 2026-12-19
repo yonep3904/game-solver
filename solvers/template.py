@@ -1,8 +1,10 @@
-"""競技に提出するソルバーを作成するためのテンプレート。"""
+"""チーム名"""
+
+# 本戦への提出時はモジュールの Docstring を登録済みのチーム名に変更する。
 
 from __future__ import annotations
 
-from game_solver.game import Action, GameEngine, Problem, Solver  # noqa: F401
+from game_solver.game import Action, GameEngine, Problem, Solver, State  # noqa: F401
 
 
 class MySolver(Solver):

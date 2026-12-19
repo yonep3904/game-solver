@@ -13,9 +13,9 @@
 | パス | 内容 |
 | --- | --- |
 | [`play_cui.py`](play_cui.py) | 端末でゲームを1ターンずつ遊ぶ |
-| [`play_gui.py`](play_gui.py) | ネイティブ GUI で遊ぶ |
-| [`visualize_solver.py`](visualize_solver.py) | ソルバーの操作列をネイティブ GUI で再生する |
+| [`play_gui.py`](play_gui.py) | ネイティブ GUI で遊ぶ・ソルバーの操作列を再生する |
 | [`arena.py`](arena.py) | 同じ盤面で複数のソルバーを比較する |
+| [`competition.py`](competition.py) | 運営者向けのチーム名検証・公式戦の実行・再開・順位計算 |
 | [`solvers/`](solvers/) | 参加者がソルバーを書くためのひな形 |
 | [`src/game_solver/`](src/game_solver/) | Python パッケージ。参加者向けの型と公式ゲームエンジンを提供する |
 | [`docs/`](docs/) | 課題要件、設計、参加者向けドキュメント
@@ -38,10 +38,10 @@ uv sync
 
 ```sh
 uv run python play_gui.py --seed 0
-uv run python visualize_solver.py solvers/my_solver.py --seed 0
+uv run python play_gui.py --solver solvers/my_solver.py --seed 0
 ```
 
-GUI では配線をクリックして回転を試し、Enter で確定、Space で待機します。ソルバー再生の既定は公式盤面です。`--width`、`--height`、`--turns` を指定して練習用盤面を再生できます。
+GUI では配線をクリックして回転を試し、Enter で確定、Space で待機します。ソルバー再生では指定した seed の公式盤面を使用します。
 
 **端末で遊ぶ**
 
@@ -60,6 +60,25 @@ uv run python play_cui.py --seed 0
 ```sh
 uv run python arena.py solvers/my_solver.py -n 5
 ```
+
+## 本戦の運営
+
+提出ファイルのチーム名を検証してから、共通の seed 群で公式戦を実行します。
+
+```sh
+uv run python competition.py validate submissions/team_a.py submissions/team_b.py
+uv run python competition.py run submissions/team_a.py submissions/team_b.py -n 100 --seed-start 1000 --csv results.csv
+```
+
+公式戦では1試合が完了するたびに CSV に記録します。中断した場合は同じ引数に `--resume` を追加し、記録済みの試合をスキップして再開できます。別のチームや seed の試合を追加する場合は `--append` を指定します。既存のチーム名・seed の組と重なる場合は実行前にエラーになります。
+
+本戦終了後は、予定されたすべてのチーム名と seed の範囲を指定し、CSV から順位を計算します。複数の CSV がある場合は並べて指定できます。
+
+```sh
+uv run python competition.py rank results.csv -n 100 --seed-start 1000 --teams TeamA TeamB
+```
+
+予定された試合の欠落・重複・予定外の試合がないことを検証してから順位を表示します。
 
 ## ドキュメント
 

@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import sys
 from argparse import ArgumentParser, Namespace
+from csv import Error as CsvError
 from math import isfinite
 from pathlib import Path
 
-from game_solver.core import run_arena
+from game_solver.core import MatchRecords, run_arena
 from game_solver.game import Game, Solver
 from game_solver.game.codec import WiringActionCodec
 from game_solver.game.constants import (
+    RANKING_SEED,
     SOLVER_SETUP_LIMIT_SEC,
     SOLVER_TIME_LIMIT_SEC,
     SOLVER_WATCHDOG_GRACE_SEC,
 )
+from game_solver.game.ranking import rank_solvers
 
 
 def parse_args(argv: list[str] | None = None) -> Namespace:
@@ -33,6 +37,7 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
         help="1ゲームのソルバー時間枠 (秒)",
     )
     parser.add_argument("--csv", type=Path, help="seed ごとの結果の出力先")
+    parser.add_argument("--append", action="store_true", help="既存の CSV に結果を追記")
 
     args = parser.parse_args(argv)
     if args.n <= 0:
@@ -40,39 +45,78 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
     if not isfinite(args.time_limit) or args.time_limit <= 0:
         parser.error("--time-limit must be positive and finite")
 
+    if args.append and args.csv is None:
+        parser.error("--append requires --csv")
+
     return args
 
 
-def run(args: Namespace) -> int:
-    """対戦を実行し、成功したゲームの統計と失敗件数を出力する。"""
+def run(
+    solvers: list[Path],
+    n: int,
+    seed_start: int,
+    time_limit: float,
+    *,
+    csv_path: Path | None,
+    append: bool,
+) -> int:
+    """対戦を実行し、統計と順位を出力する。"""
 
-    seeds = range(args.seed_start, args.seed_start + args.n)
+    if csv_path is not None and csv_path.exists():
+        if not append:
+            raise ValueError(f"CSV already exists: {csv_path} (use --append)")
+        # 追記先の形式を対戦開始前に確認する
+        MatchRecords.from_csv(csv_path)
+
+    # 1ファイルを1候補として扱い、同一ファイルの重複指定をまとめる。
+    paths = list(dict.fromkeys(path.resolve() for path in solvers))
+    seeds = range(seed_start, seed_start + n)
     result = run_arena(
         Game(),
-        args.solvers,
+        paths,
         seeds,
-        args.time_limit,
+        time_limit,
         solver_type=Solver,
-        codec=WiringActionCodec(),
+        action_codec=WiringActionCodec(),
         setup_limit=SOLVER_SETUP_LIMIT_SEC,
         watchdog_grace=SOLVER_WATCHDOG_GRACE_SEC,
     )
 
-    for row in result.rows:
-        match = row.result
-        if match.status != "ok":
+    for record in result:
+        if record.status != "ok":
             print(
-                f"{row.solver} seed={row.seed}: {match.status} {match.error}".rstrip()
+                f"{record.path} seed={record.seed}: {record.status} {record.error}".rstrip()
             )
 
-    for summary in result.summarize_results():
+    for summary in result.summarize():
         print(summary)
 
-    if args.csv is not None:
-        result.write_results_csv(args.csv)
+    print(f"順位 (抽選 seed={RANKING_SEED})")
+    for ranked in rank_solvers(result, expected_solvers=paths, expected_seeds=seeds):
+        print(ranked)
 
-    return int(any(row.result.status != "ok" for row in result.rows))
+    if csv_path is not None:
+        result.to_csv(csv_path, append=append)
+
+    return int(any(record.status != "ok" for record in result))
+
+
+def main(args: Namespace) -> int:
+    """参加者向け対戦を実行し、終了コードを返す。"""
+
+    try:
+        return run(
+            args.solvers,
+            args.n,
+            args.seed_start,
+            args.time_limit,
+            csv_path=args.csv,
+            append=args.append,
+        )
+    except (OSError, ValueError, CsvError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(run(parse_args()))
+    raise SystemExit(main(parse_args()))

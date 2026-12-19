@@ -75,10 +75,11 @@ def score_submission[ProblemT, ActionT](
     )
 
 
-def evaluate_solver[ProblemT, ActionT](
+def run_match[ProblemT, ActionT](
     game: GameBase[ProblemT, ActionT],
     solver: SolverBase[ProblemT, ActionT],
     problem: ProblemT,
 ) -> MatchResult[ProblemT, ActionT]:
     """指定された問題でソルバーを実行し、時間を計測して採点する。"""
+
     return score_submission(game, problem, solve_submission(solver, problem))
