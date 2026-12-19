@@ -4,7 +4,7 @@ import asyncio
 from array import array
 
 import pyglet
-from arcade.gl.backends.webgl.texture import WebGLTexture2D  # type: ignore
+from arcade.gl.backends.webgl.texture import WebGLTexture2D
 from pyglet.media.drivers.pyodide_js.adaptation import PyodideJSAudioPlayer
 
 from game_solver.gui.presentation.app import _create_window
@@ -33,8 +33,8 @@ def _fix_audio_end_event() -> None:
     PyodideJSAudioPlayer.__init__ = initialize_player
 
 
-def main() -> None:
-    """ブラウザー用のイベントループを起動する。"""
+def _fix_integer_texture_write() -> None:
+    """SpriteList の符号なし配列を WebGL の整数テクスチャに合わせる。"""
 
     # SpriteList の符号なし配列を、INT テクスチャが要求する型で渡す
     write_texture = WebGLTexture2D.write
@@ -47,10 +47,10 @@ def main() -> None:
         return write_texture(self, data, level, viewport)
 
     WebGLTexture2D.write = write
-    _fix_audio_end_event()
 
-    window = _create_window()
-    window.show_view(TitleView())
+
+def _fix_timer_scheduling() -> None:
+    """Pyodide のイベントループで期限を過ぎたタイマーを補正する。"""
 
     # Pyodide は処理中に期限を過ぎたタイマーを受け付けない
     loop = asyncio.get_running_loop()
@@ -69,6 +69,19 @@ def main() -> None:
             raise
 
     loop.call_at = schedule_timer
+
+
+def main() -> None:
+    """ブラウザー向けの互換処理を適用し、手動プレイを起動する。"""
+
+    _fix_integer_texture_write()
+    _fix_audio_end_event()
+
+    window = _create_window()
+    window.show_view(TitleView())
+
+    _fix_timer_scheduling()
+
     # Arcade 4 dev8 の arcade.run() は pyglet に描画間隔 None を渡す
     pyglet.app.run(1 / 60)
 
