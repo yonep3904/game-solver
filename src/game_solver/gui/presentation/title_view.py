@@ -68,10 +68,11 @@ _CIRCUIT_FADE_IN_SECONDS: Final = 0.25
 _CIRCUIT_FADE_OUT_SECONDS: Final = 0.80
 _CIRCUIT_PAUSE_SECONDS: Final = 0.25
 _CIRCUIT_HEAD_RADIUS: Final = 4
+_CIRCUIT_HEAD_ALPHA: Final = 255
 
 
 def _circuit_light(elapsed: float) -> tuple[tuple[float, float], float] | None:
-    """周回中の光の座標と半径の倍率を返す。消灯中は None を返す。"""
+    """周回中の光の座標と半径・明るさの倍率を返す。消灯中は None。"""
 
     edge_count = len(_CIRCUIT_PATH) - 1
     travel_seconds = edge_count / _CIRCUIT_EDGES_PER_SECOND
@@ -255,7 +256,7 @@ class TitleView(arcade.View):
                 _CIRCUIT_NODE_STROKE,
             )
 
-        # 消灯時間には光を描かず、光の明るさを保ったまま大きさを変える
+        # 消灯時間には光を描かず、半径と明るさを同じ割合で変える
         light = _circuit_light(self.elapsed)
         if light is None:
             return
@@ -266,11 +267,12 @@ class TitleView(arcade.View):
 
         self._halo.position = position
         self._halo.scale = _TITLE_HALO_SCALE * scale
+        self._halo.alpha = round(_TITLE_HALO_ALPHA * scale)
 
         ctx = self.window.ctx
         self._halo_list.draw(blend_function=(ctx.SRC_ALPHA, ctx.ONE))
         arcade.draw_circle_filled(
             *position,
             _CIRCUIT_HEAD_RADIUS * scale,
-            POWERED_COLOR,
+            (*POWERED_COLOR, round(_CIRCUIT_HEAD_ALPHA * scale)),
         )
