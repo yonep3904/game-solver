@@ -1,51 +1,17 @@
-"""提出ファイルを別プロセスで実行し、同じ seed 群で採点する。"""
+"""複数の提出ファイルを同じ seed 群で採点し、結果を集計する。"""
 
 from __future__ import annotations
 
 import csv
-import json
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import isfinite
-from multiprocessing import get_context
-from multiprocessing.connection import Connection
-from multiprocessing.process import BaseProcess
 from pathlib import Path
 from statistics import mean, median
-from threading import Timer
-from time import perf_counter
-from typing import Literal
 
 from .codec import ActionCodec
 from .game import GameBase
-from .match import (
-    MatchResult,
-    Submission,
-    score_submission,
-    solve_submission,
-)
-from .solver import SolverBase, load_solver
-
-type ArenaFailureStatus = Literal[
-    "timeout", "setup_error", "setup_timeout", "solver_error", "invalid_actions"
-]
-
-
-@dataclass(frozen=True, slots=True)
-class ArenaFailure[ProblemT]:
-    """競技側で実行または提出の受け取りに失敗した結果。"""
-
-    problem: ProblemT
-    status: ArenaFailureStatus
-    elapsed_sec: float | None = None
-    error: str = ""
-    score: None = None
-    actions: None = None
-
-
-type ArenaMatchResult[ProblemT, ActionT] = (
-    MatchResult[ProblemT, ActionT] | ArenaFailure[ProblemT]
-)
+from .official_match import OfficialMatchResult, run_official_match
+from .solver import SolverBase
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,162 +20,7 @@ class ArenaRow[ProblemT, ActionT]:
 
     solver: Path
     seed: int
-    result: ArenaMatchResult[ProblemT, ActionT]
-
-
-def _solver_worker[ProblemT, ActionT](
-    path: Path,
-    problem: ProblemT,
-    solver_type: type[SolverBase[ProblemT, ActionT]],
-    codec: ActionCodec[ActionT],
-    output: Connection,
-) -> None:
-    """子プロセスで準備完了を通知し、操作列と解答時間を返す。"""
-
-    with output:
-        # セットアップ処理（モジュールのロード・ソルバのコンストラクタ実行）
-        try:
-            solver = load_solver(path, solver_type)
-        except Exception as exc:
-            output.send_bytes(json.dumps(f"{type(exc).__name__}: {exc}").encode())
-            return
-
-        output.send_bytes(b"null")
-
-        # 解答提出処理（ソルバの solve() 実行）
-        submission = solve_submission(solver, problem)
-        actions = submission.actions
-        encoded = None
-        encoding_error = None
-        try:
-            if actions is not None:
-                encoded = [codec.encode(action) for action in actions]
-        except ValueError as exc:
-            encoding_error = str(exc)
-
-        output.send_bytes(
-            json.dumps(
-                (encoded, submission.elapsed_sec, submission.error, encoding_error)
-            ).encode()
-        )
-
-
-def _receive(receiver: Connection, worker: BaseProcess, timeout: float) -> bytes:
-    """受信全体を待ち、期限までに完了しなければ子プロセスを停止する。"""
-
-    def stop_worker() -> None:
-        """受信中のプロセスを停止して、親の読み取りを解除する。"""
-        if worker.is_alive():
-            worker.kill()
-
-    started_at = perf_counter()
-    watchdog = Timer(timeout, stop_worker)
-    watchdog.start()
-
-    try:
-        message = receiver.recv_bytes()
-    except (EOFError, OSError) as exc:
-        if perf_counter() - started_at >= timeout:
-            raise TimeoutError from exc
-        raise
-    finally:
-        watchdog.cancel()
-        watchdog.join()
-
-    # タイマーの実行タイミングが多少遅れた場合でも期限超過を検出できるように
-    if perf_counter() - started_at >= timeout:
-        raise TimeoutError
-
-    return message
-
-
-def run_match[ProblemT, ActionT](
-    game: GameBase[ProblemT, ActionT],
-    path: Path,
-    seed: int,
-    time_limit: float,
-    *,
-    solver_type: type[SolverBase[ProblemT, ActionT]],
-    codec: ActionCodec[ActionT],
-    setup_limit: float,
-    watchdog_grace: float,
-) -> ArenaMatchResult[ProblemT, ActionT]:
-    """提出を別プロセスで実行し、親プロセスで公式採点する。
-
-    問題は seed から生成し、結果に保持する。採点に成功した操作列も保持する。
-    問題と codec は spawn で子プロセスに渡せるよう pickle 可能であること。
-    """
-
-    if not isfinite(time_limit) or time_limit <= 0:
-        raise ValueError("Time limit must be positive and finite")
-    if not isfinite(setup_limit) or setup_limit <= 0:
-        raise ValueError("Setup limit must be positive and finite")
-    if not isfinite(watchdog_grace) or watchdog_grace < 0:
-        raise ValueError("Watchdog grace must be nonnegative and finite")
-
-    problem = game.create_problem(seed)
-    context = get_context("spawn")
-    receiver, sender = context.Pipe(duplex=False)
-    worker = context.Process(
-        target=_solver_worker, args=(path, problem, solver_type, codec, sender)
-    )
-
-    with receiver, sender:
-        setup_started_at = perf_counter()
-        worker.start()
-        sender.close()
-
-        try:
-            # セットアップ処理完了の受信
-            try:
-                setup_remaining = max(
-                    0.0, setup_limit - (perf_counter() - setup_started_at)
-                )
-                setup_error = json.loads(_receive(receiver, worker, setup_remaining))
-            except TimeoutError:
-                return ArenaFailure(
-                    problem, "setup_timeout", error="Solver setup timed out"
-                )
-            except (EOFError, OSError):
-                return ArenaFailure(
-                    problem, "setup_error", error="Solver exited during setup"
-                )
-
-            if setup_error is not None:
-                return ArenaFailure(problem, "setup_error", error=setup_error)
-
-            # 解答提出の受信
-            try:
-                actions, elapsed, error, encoding_error = json.loads(
-                    _receive(receiver, worker, time_limit + watchdog_grace)
-                )
-            except TimeoutError:
-                return ArenaFailure(problem, "timeout", error="Solver watchdog expired")
-            except (EOFError, OSError):
-                return ArenaFailure(
-                    problem, "solver_error", error="Solver exited without a result"
-                )
-        finally:
-            if worker.is_alive():
-                worker.kill()
-            worker.join()
-            worker.close()
-
-    if elapsed > time_limit:
-        return ArenaFailure(problem, "timeout", elapsed)
-    if encoding_error is not None:
-        return ArenaFailure(problem, "invalid_actions", elapsed, error=encoding_error)
-
-    try:
-        decoded = (
-            None
-            if actions is None
-            else tuple(codec.decode(action) for action in actions)
-        )
-    except ValueError as exc:
-        return ArenaFailure(problem, "invalid_actions", elapsed, error=str(exc))
-
-    return score_submission(game, problem, Submission(decoded, elapsed, error))
+    result: OfficialMatchResult[ProblemT, ActionT]
 
 
 def run_arena[ProblemT, ActionT](
@@ -230,7 +41,7 @@ def run_arena[ProblemT, ActionT](
     for path in paths:
         resolved = path.resolve()
         for seed in shared_seeds:
-            result = run_match(
+            result = run_official_match(
                 game,
                 resolved,
                 seed,
@@ -284,7 +95,7 @@ class ArenaResult[ProblemT, ActionT]:
     def summarize_results(self) -> list[SolverSummary]:
         """ファイルごとに、取得できた時間と成功時の得点を集計する。"""
 
-        by_solver: dict[Path, list[ArenaMatchResult[ProblemT, ActionT]]] = {}
+        by_solver: dict[Path, list[OfficialMatchResult[ProblemT, ActionT]]] = {}
         for row in self.rows:
             by_solver.setdefault(row.solver, []).append(row.result)
 

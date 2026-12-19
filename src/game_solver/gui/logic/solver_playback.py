@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from game_solver.core import MatchResult, evaluate_solver
+from game_solver.core import MatchResult, run_match
 from game_solver.core.solver import load_solver
 from game_solver.game import Action, Game, Problem, Solver
 
@@ -15,4 +15,4 @@ def solve(path: Path, problem: Problem) -> MatchResult[Problem, Action]:
     except Exception as exc:
         raise ValueError(f"setup_error: {type(exc).__name__}: {exc}") from exc
 
-    return evaluate_solver(Game(), solver, problem)
+    return run_match(Game(), solver, problem)

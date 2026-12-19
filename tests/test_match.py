@@ -9,16 +9,15 @@ from pathlib import Path
 import pytest
 
 from game_solver.core import (
-    ArenaFailure,
     ArenaResult,
     ArenaRow,
     GameBase,
+    OfficialMatchResult,
     SolverBase,
-    evaluate_solver,
     run_arena,
     run_match,
+    run_official_match,
 )
-from game_solver.core.match import MatchResult
 from game_solver.game import (
     Action,
     Facility,
@@ -66,7 +65,7 @@ def test_evaluate_solver_keeps_problem_and_measures_without_a_limit(
     monkeypatch.setattr("game_solver.core.match.perf_counter", lambda: next(ticks))
     problem = Problem(((PowerPlant(), Facility(1)),), turn_limit=4)
 
-    result = evaluate_solver(FixedGame(), FixedSolver(), problem)
+    result = run_match(FixedGame(), FixedSolver(), problem)
 
     assert result.problem is problem
     assert result.status == "ok"
@@ -134,7 +133,7 @@ def test_file_match_timing(
         encoding="utf-8",
     )
 
-    result = run_match(
+    result = run_official_match(
         FixedGame(),
         path,
         seed=42,
@@ -160,9 +159,9 @@ def test_aggregate_results_and_write_csv(tmp_path: Path) -> None:
     solver = Path("solver.py")
     results = ArenaResult(
         (
-            ArenaRow(solver, 0, MatchResult(0, "ok", elapsed_sec=1.0, score=0)),
-            ArenaRow(solver, 1, ArenaFailure(1, "timeout", elapsed_sec=3.5)),
-            ArenaRow(solver, 2, ArenaFailure(2, "timeout")),
+            ArenaRow(solver, 0, OfficialMatchResult(0, "ok", elapsed_sec=1.0, score=0)),
+            ArenaRow(solver, 1, OfficialMatchResult(1, "timeout", elapsed_sec=3.5)),
+            ArenaRow(solver, 2, OfficialMatchResult(2, "timeout")),
         )
     )
 
