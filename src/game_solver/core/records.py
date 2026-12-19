@@ -200,6 +200,58 @@ class MatchRecords:
             groups.setdefault(self._solver_identifier(record), []).append(record)
         return groups
 
+    def validate_complete(
+        self,
+        *,
+        expected_solvers: Iterable[SolverIdentifier],
+        expected_seeds: Iterable[int],
+    ) -> None:
+        """予定されたソルバーと seed の全組み合わせが一度ずつ記録されているか検証する。
+
+        コンテナの重複許容設定にかかわらず、欠落・重複・予定外の記録を拒否する。
+        ソルバーの識別にはコンストラクタで指定された集計単位を使用する。
+        """
+
+        solvers = tuple(expected_solvers)
+        seeds = tuple(expected_seeds)
+
+        if not solvers:
+            raise ValueError("At least one solver is required")
+        if not seeds:
+            raise ValueError("At least one seed is required")
+        if len(set(solvers)) != len(solvers) or len(set(seeds)) != len(seeds):
+            raise ValueError("Duplicate expected solver or seed")
+
+        expected = {(solver, seed) for solver in solvers for seed in seeds}
+        actual: set[tuple[SolverIdentifier, int]] = set()
+
+        for record in self:
+            key = (self._solver_identifier(record), record.seed)
+            if key in actual:
+                raise ValueError(f"Duplicate match: {key[0]} seed={key[1]}")
+            actual.add(key)
+
+        errors: list[str] = []
+        if missing := expected - actual:
+            details = ", ".join(
+                f"{solver} seed={seed}"
+                for solver, seed in sorted(
+                    missing, key=lambda pair: (str(pair[0]), pair[1])
+                )
+            )
+            errors.append(f"Missing matches: {details}")
+        if unexpected := actual - expected:
+            details = ", ".join(
+                f"{solver} seed={seed}"
+                for solver, seed in sorted(
+                    unexpected, key=lambda pair: (str(pair[0]), pair[1])
+                )
+            )
+            errors.append(f"Unexpected matches: {details}")
+
+        if errors:
+            raise ValueError("\n".join(errors))
+
     def summarize(self) -> list[SolverSummary]:
         """ソルバーごとにステータス、計測可能な時間、成功時の得点を集計する。"""
 

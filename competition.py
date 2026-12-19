@@ -1,4 +1,4 @@
-"""運営者向けの提出検証と公式戦の実行を行う。"""
+"""運営者向けの提出検証、公式戦の実行、順位計算を行う。"""
 
 from __future__ import annotations
 
@@ -12,10 +12,12 @@ from game_solver.core.solver import validate_solver_names
 from game_solver.game import Game, Solver
 from game_solver.game.codec import WiringActionCodec
 from game_solver.game.constants import (
+    RANKING_SEED,
     SOLVER_SETUP_LIMIT_SEC,
     SOLVER_TIME_LIMIT_SEC,
     SOLVER_WATCHDOG_GRACE_SEC,
 )
+from game_solver.game.ranking import rank_solvers
 
 
 def parse_args(argv: list[str] | None = None) -> Namespace:
@@ -47,9 +49,21 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
         "--resume", action="store_true", help="記録済みの試合をスキップして再開"
     )
 
+    rank_parser = commands.add_parser("rank", help="複数の CSV から順位を計算")
+    rank_parser.add_argument("csv_files", nargs="+", type=Path, help="公式戦の記録 CSV")
+    rank_parser.add_argument(
+        "--teams", nargs="+", required=True, help="出場予定の全チーム名"
+    )
+    rank_parser.add_argument(
+        "-n", type=int, default=30, help="チームあたりの予定試合数"
+    )
+    rank_parser.add_argument("--seed-start", type=int, default=0, help="最初の seed")
+
     args = parser.parse_args(argv)
     if args.command == "run" and args.n <= 0:
         run_parser.error("-n must be positive")
+    if args.command == "rank" and args.n <= 0:
+        rank_parser.error("-n must be positive")
 
     return args
 
@@ -125,6 +139,29 @@ def run(args: Namespace) -> int:
     return int(any(record.status != "ok" for record in records))
 
 
+def rank(args: Namespace) -> int:
+    """本戦の CSV を結合し、全予定試合を確認して順位を表示する。"""
+
+    records = MatchRecords(require_name=True, allow_duplicates=False, group_by="name")
+    for path in args.csv_files:
+        records.extend(MatchRecords.from_csv(path))
+
+    rankings = rank_solvers(
+        records,
+        expected_solvers=args.teams,
+        expected_seeds=range(args.seed_start, args.seed_start + args.n),
+        group_by="name",
+    )
+    for summary in sorted(records.summarize(), key=lambda item: str(item.solver)):
+        print(summary)
+
+    print(f"順位 (抽選 seed={RANKING_SEED})")
+    for ranked in rankings:
+        print(ranked)
+
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """指定したサブコマンドを実行し、終了コードを返す。"""
 
@@ -132,6 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "validate":
             return validate(args)
+        if args.command == "rank":
+            return rank(args)
         return run(args)
     except (OSError, ValueError, CsvError) as exc:
         print(exc, file=sys.stderr)

@@ -93,3 +93,44 @@ def test_csv_rejects_invalid_header(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="Invalid CSV header"):
         MatchRecords().to_csv(path, append=True)
     assert path.read_text(encoding="utf-8") == original
+
+
+def test_validate_complete_uses_configured_solver_identity() -> None:
+    """異なるパスの同一チームについて失敗試合も含めて完全性を検証する。"""
+
+    first = MatchRecord("TeamA", Path("machine1/a.py"), 0, "ok", 1.0, 10)
+    second = MatchRecord("TeamA", Path("machine2/a.py"), 1, "timeout", None, None)
+    records = MatchRecords([first, second], group_by="name")
+
+    records.validate_complete(expected_solvers=["TeamA"], expected_seeds=[0, 1])
+    with pytest.raises(ValueError, match="Missing matches: TeamB seed=0, TeamB seed=1"):
+        records.validate_complete(
+            expected_solvers=["TeamA", "TeamB"], expected_seeds=[0, 1]
+        )
+    with pytest.raises(ValueError, match="Unexpected matches: TeamA seed=1"):
+        records.validate_complete(expected_solvers=["TeamA"], expected_seeds=[0])
+
+    records.append(first)
+    with pytest.raises(ValueError, match="Duplicate match: TeamA seed=0"):
+        records.validate_complete(expected_solvers=["TeamA"], expected_seeds=[0, 1])
+    assert list(records) == [first, second, first]
+
+
+@pytest.mark.parametrize(
+    ("solvers", "seeds", "message"),
+    [
+        ([], [0], "At least one solver"),
+        (["TeamA"], [], "At least one seed"),
+        (["TeamA", "TeamA"], [0], "Duplicate expected solver or seed"),
+        (["TeamA"], [0, 0], "Duplicate expected solver or seed"),
+    ],
+)
+def test_validate_complete_rejects_invalid_schedule(
+    solvers: list[str], seeds: list[int], message: str
+) -> None:
+    """空や重複を含む試合予定を拒否する。"""
+
+    with pytest.raises(ValueError, match=message):
+        MatchRecords(group_by="name").validate_complete(
+            expected_solvers=solvers, expected_seeds=seeds
+        )

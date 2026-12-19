@@ -12,10 +12,12 @@ from game_solver.core import MatchRecords, run_arena
 from game_solver.game import Game, Solver
 from game_solver.game.codec import WiringActionCodec
 from game_solver.game.constants import (
+    RANKING_SEED,
     SOLVER_SETUP_LIMIT_SEC,
     SOLVER_TIME_LIMIT_SEC,
     SOLVER_WATCHDOG_GRACE_SEC,
 )
+from game_solver.game.ranking import rank_solvers
 
 
 def parse_args(argv: list[str] | None = None) -> Namespace:
@@ -50,7 +52,7 @@ def parse_args(argv: list[str] | None = None) -> Namespace:
 
 
 def run(args: Namespace) -> int:
-    """対戦を実行し、成功したゲームの統計と失敗件数を出力する。"""
+    """対戦を実行し、統計と順位を出力する。"""
 
     if args.csv is not None and args.csv.exists():
         if not args.append:
@@ -58,10 +60,12 @@ def run(args: Namespace) -> int:
         # 追記先の形式を対戦開始前に確認する
         MatchRecords.from_csv(args.csv)
 
+    # 1ファイルを1候補として扱い、同一ファイルの重複指定をまとめる。
+    paths = list(dict.fromkeys(path.resolve() for path in args.solvers))
     seeds = range(args.seed_start, args.seed_start + args.n)
     result = run_arena(
         Game(),
-        args.solvers,
+        paths,
         seeds,
         args.time_limit,
         solver_type=Solver,
@@ -78,6 +82,10 @@ def run(args: Namespace) -> int:
 
     for summary in result.summarize():
         print(summary)
+
+    print(f"順位 (抽選 seed={RANKING_SEED})")
+    for ranked in rank_solvers(result, expected_solvers=paths, expected_seeds=seeds):
+        print(ranked)
 
     if args.csv is not None:
         result.to_csv(args.csv, append=args.append)

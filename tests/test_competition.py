@@ -157,7 +157,10 @@ def test_competition_persists_each_match_before_next(
 
 
 def test_participant_allows_duplicate_matches_when_appending(
-    submission: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    submission: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """参加者向け CLI では同じ seed の再評価を追記できる。"""
 
@@ -166,7 +169,8 @@ def test_participant_allows_duplicate_matches_when_appending(
 
     output = tmp_path / "results.csv"
     args = [str(submission), "-n", "1", "--csv", str(output)]
-    assert arena.main(args) == 0
+    assert arena.main([str(submission), *args]) == 0
+    assert "1位" in capsys.readouterr().out
     original = output.read_bytes()
     assert arena.main(args) == 1
     assert output.read_bytes() == original
@@ -175,3 +179,41 @@ def test_participant_allows_duplicate_matches_when_appending(
     assert len(records) == 2
     assert all(record.seed == 0 and record.name == "TeamA" for record in records)
     assert records[0].score == records[1].score
+
+
+def test_rank_combines_csv_and_validates_roster(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CSV だけから順位を再計算し、記録がないチームや重複を検出する。"""
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    import competition
+
+    first = tmp_path / "first.csv"
+    second = tmp_path / "second.csv"
+    MatchRecords(
+        [
+            MatchRecord("TeamA", Path("machine1/a.py"), 10, "ok", 1.0, 120),
+            MatchRecord("TeamB", Path("machine1/b.py"), 10, "ok", 0.5, 50),
+        ]
+    ).to_csv(first)
+    MatchRecords(
+        [
+            MatchRecord("TeamA", Path("machine2/a.py"), 11, "timeout", None, None),
+            MatchRecord("TeamB", Path("machine2/b.py"), 11, "ok", 0.5, 60),
+        ]
+    ).to_csv(second)
+    options = ["-n", "2", "--seed-start", "10", "--teams", "TeamA", "TeamB"]
+    assert competition.main(["rank", str(first), str(second), *options]) == 0
+    output = capsys.readouterr().out
+    assert "1位 TeamA 合計得点 120 平均得点 60.00 成功 1/2 最低得点 0" in output
+    assert "2位 TeamB 合計得点 110 平均得点 55.00 成功 2/2 最低得点 50" in output
+
+    assert competition.main(["rank", str(second), str(first), *options]) == 0
+    reordered = capsys.readouterr().out
+    assert output == reordered
+
+    assert competition.main(["rank", str(first), str(second), *options, "TeamC"]) == 1
+    assert "TeamC seed=10" in capsys.readouterr().err
+    assert competition.main(["rank", str(first), str(first), *options]) == 1
+    assert "Duplicate match" in capsys.readouterr().err
