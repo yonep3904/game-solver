@@ -9,10 +9,9 @@ from pathlib import Path
 import pytest
 
 from game_solver.core import (
-    ArenaResult,
-    ArenaRow,
     GameBase,
-    OfficialMatchResult,
+    MatchRecord,
+    MatchRecords,
     SolverBase,
     run_arena,
     run_match,
@@ -157,21 +156,21 @@ def test_aggregate_results_and_write_csv(tmp_path: Path) -> None:
     """得点0と実測値の欠損を区別して集計・出力する。"""
 
     solver = Path("solver.py")
-    results = ArenaResult(
+    results = MatchRecords(
         (
-            ArenaRow(solver, 0, OfficialMatchResult(0, "ok", elapsed_sec=1.0, score=0)),
-            ArenaRow(solver, 1, OfficialMatchResult(1, "timeout", elapsed_sec=3.5)),
-            ArenaRow(solver, 2, OfficialMatchResult(2, "timeout")),
+            MatchRecord(None, solver, 0, "ok", 1.0, 0),
+            MatchRecord(None, solver, 1, "timeout", 3.5, None),
+            MatchRecord(None, solver, 2, "timeout", None, None),
         )
     )
 
-    (summary,) = results.summarize_results()
+    (summary,) = results.summarize()
     assert (summary.successful_games, summary.total_games) == (1, 3)
     assert summary.mean_score == 0
     assert summary.mean_elapsed_sec == 2.25
 
     output = tmp_path / "results.csv"
-    results.write_results_csv(output)
+    results.to_csv(output)
     with output.open(newline="", encoding="utf-8") as source:
         first, second, third = csv.DictReader(source)
 
@@ -233,10 +232,8 @@ def test_file_match_with_text_codec(tmp_path: Path) -> None:
     )
 
     assert [
-        (row.solver, row.seed, row.result.problem, row.result.status, row.result.score)
-        for row in result.rows
+        (record.path, record.seed, record.status, record.score) for record in result
     ] == [
-        (path.resolve(), 42, 42, "ok", 42),
-        (path.resolve(), 43, 43, "ok", 43),
+        (path.resolve(), 42, "ok", 42),
+        (path.resolve(), 43, "ok", 43),
     ]
-    assert [row.result.actions for row in result.rows] == [("42",), ("43",)]
