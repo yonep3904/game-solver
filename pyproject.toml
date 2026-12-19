@@ -69,3 +69,8 @@ venv = ".venv"
 typeCheckingMode = "basic"
 extraPaths = ["src"]
 ignore = ["src/game_solver/_core.pyi"]
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    'ignore:FFmpeg release version not found\.:UserWarning:pyglet\.media\.codecs',
+]
