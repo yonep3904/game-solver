@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["arcade>=3.3.3", "pyglet>=2.1.19"]
+dependencies = ["arcade==4.0.0.dev8", "pyglet==3.0.dev11"]
 
 [dependency-groups]
 dev = [

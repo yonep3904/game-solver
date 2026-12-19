@@ -1,8 +1,8 @@
 """手動プレイとソルバ再生の起動入口。"""
 
 import arcade
+from pyglet.enums import TextureFilter
 from pyglet.font.base import Font
-from pyglet.gl import GL_LINEAR
 
 from game_solver.core import MatchResult
 from game_solver.game import Action, Problem
@@ -17,8 +17,7 @@ def _create_window() -> arcade.Window:
     """共通の設定でウィンドウを作る。"""
 
     # 文字のテクスチャを線形補間し、斜線や曲線を滑らかに表示する。
-    Font.texture_min_filter = GL_LINEAR
-    Font.texture_mag_filter = GL_LINEAR
+    Font.filters = TextureFilter.LINEAR
 
     return arcade.Window(
         round(WIDTH * WINDOW_SCALE),

@@ -5,9 +5,32 @@ from array import array
 
 import pyglet
 from arcade.gl.backends.webgl.texture import WebGLTexture2D  # type: ignore
+from pyglet.media.drivers.pyodide_js.adaptation import PyodideJSAudioPlayer
 
 from game_solver.gui.presentation.app import _create_window
 from game_solver.gui.presentation.title_view import TitleView
+
+
+def _fix_audio_end_event() -> None:
+    """Pyglet 3.0.dev11 の音声終了イベントを同期的に登録する。"""
+
+    initialize = PyodideJSAudioPlayer.__init__
+
+    def initialize_player(self, driver, source, player):
+        """音声プレイヤーの終了コールバックを差し替える。"""
+
+        initialize(self, driver, source, player)
+
+        def on_ended(_event) -> None:
+            """再生状態を更新し、音声終了イベントをキューに追加する。"""
+
+            self._playing = False
+            pyglet.app.platform_event_loop.post_event(self.player, "on_eos")
+
+        # post_event は同期関数なので asyncio.create_task に渡せない。
+        self._source_player.onended = on_ended
+
+    PyodideJSAudioPlayer.__init__ = initialize_player
 
 
 def main() -> None:
@@ -17,11 +40,14 @@ def main() -> None:
     write_texture = WebGLTexture2D.write
 
     def write(self, data, level=0, viewport=None):
+        """WebGL の整数テクスチャに合わせて配列の型を変換する。"""
+
         if self.dtype == "i4" and isinstance(data, (memoryview, array)):
             data = memoryview(data).cast("B").cast("i")
         return write_texture(self, data, level, viewport)
 
     WebGLTexture2D.write = write
+    _fix_audio_end_event()
 
     window = _create_window()
     window.show_view(TitleView())
@@ -31,6 +57,8 @@ def main() -> None:
     call_at = loop.call_at
 
     def schedule_timer(when, callback, *args, context=None):
+        """期限を過ぎたタイマーも次のイベントループで実行する。"""
+
         if when <= loop.time():
             return loop.call_later(0, callback, *args, context=context)
         try:

@@ -17,7 +17,7 @@ bash scripts/ci.sh
 
 個別に実行する場合は `setup`、`build`、`format`、`lint`、`typecheck`、`deploy-check` を引数に指定します。GitHub Actions でも同じコマンドを使います。
 
-静的配信の出力先は `web/dist/` です。ブラウザでは Arcade 4.0.0.dev8 と Pyodide 0.29.4 を使用します。Python の起動処理で、描画間隔、タイマー、WebGL の整数テクスチャ変換を補正しています。依存バージョンを更新する際は、これらの補正を再検証してください。
+静的配信の出力先は `web/dist/` です。ブラウザではネイティブ版と同じ Arcade 4.0.0.dev8、Pyglet 3.0.dev11 と Pyodide 0.29.4 を使用します。Python の起動処理で、描画間隔、タイマー、WebGL の整数テクスチャ変換、音声終了イベントを補正しています。依存バージョンを更新する際は、これらの補正を再検証してください。
 
 ## Cloudflare Workers への配信
 
