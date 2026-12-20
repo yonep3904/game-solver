@@ -1,0 +1,3 @@
+`transition: $value` where {
+  register_diagnostic(span=$value, message="Use frame-based animation instead of CSS transitions.")
+}

@@ -1,0 +1,4 @@
+`backgroundImage: $value` where {
+  $value <: r"(?s).*url\(.*",
+  register_diagnostic(span=$value, message="Use Remotion Img for background images so rendering waits for loading.")
+}

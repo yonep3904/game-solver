@@ -1,0 +1,10 @@
+or {
+  `<Composition $... width={$dimension} $... />` where {
+    $dimension <: r"^[0-9]*[13579]$",
+    register_diagnostic(span=$dimension, message="Use even composition dimensions for video encoding.")
+  },
+  `<Composition $... height={$dimension} $... />` where {
+    $dimension <: r"^[0-9]*[13579]$",
+    register_diagnostic(span=$dimension, message="Use even composition dimensions for video encoding.")
+  }
+}
