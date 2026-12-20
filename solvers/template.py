@@ -1,6 +1,6 @@
 """チーム名"""
 
-# 本戦への提出時はモジュールの Docstring を登録済みのチーム名に変更する。
+# 本戦への提出時はモジュールの Docstring を登録済みのチーム名に変更する
 
 from __future__ import annotations
 
