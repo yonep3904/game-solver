@@ -9,7 +9,7 @@
 | `src/game_solver/` | 公式エンジン、Python API、競技基盤、手動プレイの GUI と CUI |
 | `cpp/` | C++ と pybind11 のネイティブ拡張 |
 | `solvers/` | 参加者がソルバーを書くためのひな形 |
-| `docs/競技参加者用/` | 参加者向けの対戦仕様、Python API、利用手順 |
+| `docs/player/` | 参加者向けの対戦仕様、Python API、利用手順 |
 | `docs/` | 課題要件、設計、教員配布資料、提出資料 |
 | `kit/` | 教員配布の参考実装 |
 
