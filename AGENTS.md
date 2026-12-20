@@ -1,26 +1,58 @@
-# Development Guide
+# Agent Guide
 
 ## Project Overview
 
-This repository contains a single-player game and its solvers for Creative Experiment, a third-year undergraduate course.
-Players rotate wiring tiles to restore power to city facilities and maximize their cumulative score within a fixed number of turns.
-The competition Python API lets teams compare solver strategies on the same boards.
+This repository contains a single-player wiring puzzle and its solvers for Creative Experiment 2026, a third-year undergraduate course. Players rotate wiring tiles to restore power to city facilities and maximize their cumulative score within a fixed number of turns. The competition uses a Python API so teams can compare solver strategies on the same boards.
 
-## Architecture and Directory Layout
+## Choose Documentation by Role
 
-| Directory | Role |
+The repository is used by competition participants, game creators and competition organizers, and instructors. Follow the documentation relevant to the task and the user's role.
+
+### Competition Participants
+
+For developing, testing, and submitting a solver, use these documents:
+
+- [Rulebook](docs/player/rulebook.md) — game rules, scoring, competition regulations, and submission instructions.
+- [Python API](docs/player/python-api.md) — public types, engine methods, and examples of solver implementation.
+- [Commands](docs/player/commands.md) — GUI play, solver visualization, and local matches.
+
+Use [solvers/template.py](solvers/template.py) as the starting point for a solver. The `solvers/` directory is provided for participant solver development. Use the public Python API and follow the competition regulations. The coding conventions for game creators apply when maintaining the game or competition infrastructure.
+
+### Game Creators and Competition Organizers
+
+Before modifying the game's implementation, read the relevant documents:
+
+| Task | Documentation |
 | --- | --- |
-| `src/game_solver/` | Public Python API, official game engine, competition tooling, and player interfaces |
-| `cpp/` | C++ and pybind11 native extension |
-| `solvers/` | Solver files that participants pass to the CLI |
-| `docs/` | Assignment requirements, architecture, course handouts, and submission documents |
-| `kit/` | Reference implementation provided by the instructors. Keep it until the project's competition infrastructure is ready |
+| Assignment constraints, deliverables, and evaluation | [Assignment requirements](docs/requirements.md) |
+| Repository structure and component responsibilities | [Architecture](docs/architecture.md) |
+| Coding, native extensions, and verification | [Coding conventions](docs/development/coding-conventions.md) |
+| Game rules and scoring | [Game design](docs/design/game.md), [Rulebook](docs/player/rulebook.md) |
+| Competition, time limits, ranking, and operations | [Competition design](docs/design/competition.md), [Rulebook](docs/player/rulebook.md) |
+| Public Python API | [Python API](docs/player/python-api.md) |
+| Board generation | [Board generation design](docs/design/board-generation.md) |
+| Built-in solver strategies | [Solver design](docs/design/solvers.md) |
+| GUI and solver visualization | [GUI design](docs/design/gui.md) |
+| Browser version | [Web design](docs/design/web.md), [Web development guide](web/AGENTS.md), [Web README](web/README.md) |
+| Introduction video | [Video requirements](docs/design/video.md) |
 
-The repository root is the uv project. Participant solvers and the competition CLI use the game's Python API directly. See the [architecture overview](docs/architecture.md).
+Follow the coding conventions for changes to code and configuration. Maintain consistency between the official implementation, public specifications, and design documents. Update the relevant documentation when behavior or APIs change.
 
-## Setup and Commands
+Board generation and built-in solver strategies are still being refined. Use the current implementation and design documents when making changes, and base performance claims on measured results.
 
-Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright uses Node.js 24. See the [CI/CD workflow](.github/workflows/ci-cd.yaml) for tool versions.
+### Instructors and Evaluators
+
+- [README](README.md) — project overview and how to run the game and solvers.
+- [Assignment requirements](docs/requirements.md) — summary of the assignment, deliverables, and evaluation criteria.
+- [Design documents](docs/design/) — game design, strategy hypotheses, solver implementations, and validation.
+- [Submission documents](docs/submission/) — materials prepared for submission.
+- [Course handouts and clarifications](docs/handouts/) — original requirements and instructor clarifications.
+
+## Development Environment and Commands
+
+These instructions apply when maintaining the game and competition infrastructure.
+
+The repository root is the uv project. Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright uses Node.js 24.
 
 Run these commands from the repository root.
 
@@ -31,18 +63,20 @@ bash scripts/ci.sh build   # Build the native extension
 bash scripts/ci.sh test    # Run tests after setup and build
 ```
 
-## Development Conventions
+Run `bash scripts/generate-stub.sh` after changing signatures exposed through pybind11.
 
-- **Dependencies and responsibilities.** Define game rules, state transitions, and scoring in `src/game_solver/`. Keep competition results independent of animation and network timing.
-- **Public API.** Keep the public interface between the game and solvers in Python. Update the relevant specifications when game rules or public APIs change. After changing signatures exposed through pybind11, regenerate the type stubs with `bash scripts/generate-stub.sh`.
-- **Code.** Follow the naming and style conventions of the code you edit. Declare types at public API and package boundaries. Keep changes focused on the task. Use comments to explain decisions or assumptions that are hard to infer from the code.
-- **Package configuration.** Manage dependencies and build settings in the package that uses them. Update the corresponding lockfile when dependencies change. Define CI checks in `scripts/ci.sh`.
-- **Verification.** After changing code or configuration, run `bash scripts/ci.sh`. For game and competition changes, verify reproducibility with the same seed and move sequence, solver interchangeability, and scoring as applicable. Report any checks you skipped and why.
-- **Course requirements.** Make sure the team can explain its game design choices and each solver's strategy in its own words.
+The browser version is a separate Node.js and pnpm project. Run `bash web/scripts/ci.sh` to check Web changes. Follow [web/AGENTS.md](web/AGENTS.md) for instructions specific to that project.
 
-## References
+See the [CI/CD workflow](.github/workflows/ci-cd.yaml) for tool versions and the checks used in continuous integration.
 
-- [Assignment requirements](docs/requirements.md) and [course handout supplements](docs/handouts/supplements.md) record the assignment constraints and instructor clarifications.
-- The [architecture overview](docs/architecture.md) describes the project structure.
-- The [draft game design](docs/design/game_design_draft.md) describes the rules and example solver strategies.
-- See the [root README](README.md) for player and solver instructions.
+## Verification
+
+After modifying game code or configuration, run the appropriate CI script. For game and competition changes, verify seed reproducibility, solver interchangeability, state transitions, and scoring as applicable. For native acceleration, compare the behavior with the existing Python implementation. Record which checks ran and the reason for any skipped checks.
+
+## AI-assisted Development
+
+The course permits the use of generative AI. Game creators must be able to explain their design choices, how the game creates differences in score between strategies, and why their solvers perform well in their own words.
+
+When developing or reviewing a design, help the team understand the algorithms, assumptions, and measured results. Document important design decisions and evaluate hypotheses using actual game situations and match results.
+
+Refer to the [assignment requirements](docs/requirements.md) and [instructor clarifications](docs/handouts/supplements.md) for course-specific constraints.

@@ -201,6 +201,7 @@ C++23 と pybind11 による高速化のためのビルド基盤を用意して�
 | --- | --- |
 | [README.md](../README.md) | プロジェクト紹介、環境構築と利用方法 |
 | [AGENTS.md](../AGENTS.md) | ゲーム作成者・競技運営者と AI エージェントの開発ガイド |
+| [development/](development/) | ゲーム作成者・競技運営者向けのコーディング規約 |
 | [requirements.md](requirements.md) | 演習の課題要件 |
 | [player/](player/) | 競技参加者向けのルールブック、Python API、コマンド |
 | [design/](design/) | ゲーム、競技、盤面生成、ソルバー、GUI、Web、動画の設計 |
