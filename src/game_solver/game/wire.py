@@ -11,7 +11,7 @@ RIGHT: Final = 0b0010
 DOWN: Final = 0b0100
 LEFT: Final = 0b1000
 
-_WIRE_ORIENTATIONS = (
+_WIRE_ORIENTATIONS: Final = (
     (UP | DOWN, RIGHT | LEFT),  # 直線型（2種）
     (UP | RIGHT, RIGHT | DOWN, DOWN | LEFT, LEFT | UP),  # L 字型（4種）
     (

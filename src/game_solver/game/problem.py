@@ -55,17 +55,23 @@ class Problem:
     """
 
     board: tuple[tuple[Cell, ...], ...]
+    """初期盤面の行優先の2次元タプル。"""
     turn_limit: int
+    """ゲームの総ターン数。"""
     width: int = field(init=False)
+    """盤面の幅。"""
     height: int = field(init=False)
+    """盤面の高さ。"""
     battery_positions: tuple[tuple[int, int], ...] = field(init=False)
+    """蓄電施設の座標の行優先順。"""
     emergency_positions: tuple[tuple[int, int], ...] = field(init=False)
+    """緊急施設の座標の行優先順。"""
 
     def __post_init__(self) -> None:
         """固定データを検証し、状態の添字に対応する座標を求める。
 
         ゲームルールに基づいた固定データの整合性の検証を担当する。
-        競技用盤面としての適格性（盤面サイズ、施設構成、回転可能な配線、構造的な復旧可能性など）やゲーム性・難易度のについては検証対象外である。
+        競技用盤面としての適格性（盤面サイズ、施設構成、回転可能な配線、構造的な復旧可能性など）やゲーム性・難易度などについては検証対象外である。
         """
 
         board = tuple(tuple(row) for row in self.board)
