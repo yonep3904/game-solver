@@ -1,11 +1,14 @@
-import { CalculateMetadataFunction, Composition } from "remotion";
+/** 動画コンポジションの定義。 */
+import { type CalculateMetadataFunction, Composition } from "remotion";
 
-type Props = {};
+type Props = Record<string, unknown>;
 
+/** コンポジションのメタデータを計算する。 */
 const calculateMetadata: CalculateMetadataFunction<Props> = () => {
   return {};
 };
 
+/** コンポジションを登録する。 */
 export const MyComposition = () => {
   return (
     <Composition
@@ -20,6 +23,7 @@ export const MyComposition = () => {
   );
 };
 
+/** 各フレームの内容を描画する。 */
 export const MyComponent: React.FC<Props> = () => {
   return null;
 };
