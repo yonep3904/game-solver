@@ -53,9 +53,21 @@ Found an issue with Remotion? [File an issue here](https://github.com/remotion-d
 
 Note that for some entities a company license is needed. [Read the terms here](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).
 
+## AI エージェント用 skills
+
+`video/` 内で以下を実行すると、Remotion 公式 skills を Codex と Claude Code 用にインストールできます。
+
+```bash
+pnpm skills:install
+```
+
+インストールされた skills と `skills-lock.json` は Git の管理対象外とし、必要に応じてコマンドを実行します。
+
 ## 開発時のチェック
 
-`video/` 内で実行します。
+リポジトリルートから `bash video/scripts/ci.sh` を実行すると、依存関係のインストール、ビルド、フォーマット、リント、型チェックをまとめて実行できます。
+
+個別のコマンドは `video/` 内で実行します。
 
 | コマンド         | 内容                                                |
 | ---------------- | --------------------------------------------------- |

@@ -12,6 +12,7 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
+    "skills:install": "pnpm dlx skills add remotion-dev/skills --agent codex claude-code --skill '*' --yes --no-gitignore",
     "lint": "biome lint .",
     "typecheck": "tsc --noEmit",
     "lint:fix": "biome lint --write .",
