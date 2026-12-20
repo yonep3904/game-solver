@@ -34,7 +34,7 @@ Before modifying the game's implementation, read the relevant documents:
 | Built-in solver strategies | [Solver design](docs/design/solvers.md) |
 | GUI and solver visualization | [GUI design](docs/design/gui.md) |
 | Browser version | [Web design](docs/design/web.md), [Web development guide](web/AGENTS.md), [Web README](web/README.md) |
-| Introduction video | [Video requirements](docs/design/video.md) |
+| Introduction video | [Video requirements](docs/design/video.md), [Video README](video/README.md) |
 
 Follow the coding conventions for changes to code and configuration. Maintain consistency between the official implementation, public specifications, and design documents. Update the relevant documentation when behavior or APIs change.
 
@@ -66,6 +66,8 @@ bash scripts/ci.sh test    # Run tests after setup and build
 Run `bash scripts/generate-stub.sh` after changing signatures exposed through pybind11.
 
 The browser version is a separate Node.js and pnpm project. Run `bash web/scripts/ci.sh` to check Web changes. Follow [web/AGENTS.md](web/AGENTS.md) for instructions specific to that project.
+
+The introduction video is a separate Remotion, React, TypeScript, and pnpm project in `video/`. Video components are in `video/src/`, static assets in `video/public/`, and development scripts in `video/scripts/`. Run `bash video/scripts/ci.sh` to check video changes. To install the Remotion agent skills locally, run `pnpm -C video run skills:install`.
 
 See the [CI/CD workflow](.github/workflows/ci-cd.yaml) for tool versions and the checks used in continuous integration.
 

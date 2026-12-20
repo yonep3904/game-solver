@@ -4,11 +4,11 @@
 
 ## システム概要
 
-本リポジトリは、配線ゲームの公式エンジン、ソルバー開発用 API、競技基盤、人間向けのプレイヤーインタフェース、ブラウザ版の配信基盤から構成される。
+本リポジトリは、配線ゲームの公式エンジン、ソルバー開発用 API、競技基盤、人間向けのプレイヤーインタフェース、ブラウザ版の配信基盤、紹介動画の制作環境から構成される。
 
 ゲームとソルバーの間の公開インタフェースは Python とする。手動プレイ、ソルバーの探索、競技の公式採点は共通のゲームルールを使用する。ゲームの進行と採点は、描画やアニメーション、ネットワーク通信から独立している。
 
-競技用の成果物はリポジトリルートの uv プロジェクトとして提供する。Web は `web/` に独立した Node.js・pnpm プロジェクトを持ち、ゲーム本体と GUI の Python ソースをブラウザ上で実行する。
+競技用の成果物はリポジトリルートの uv プロジェクトとして提供する。Web は `web/` に独立した Node.js・pnpm プロジェクトを持ち、ゲーム本体と GUI の Python ソースをブラウザ上で実行する。紹介動画は `video/` に独立した Node.js・pnpm プロジェクトを持ち、Remotion で制作する。
 
 ## 全体構成
 
@@ -44,6 +44,7 @@ flowchart LR
 | [benchmarks/](../benchmarks/) | 公式エンジンの性能計測 |
 | [scripts/](../scripts/) | Python・C++ の環境構築、ビルド、検証、型スタブ生成 |
 | [web/](../web/) | ブラウザ版のサイト、ビルド、配信 |
+| [video/](../video/) | Remotion による紹介動画の制作・レンダリング |
 | [docs/](.) | 課題要件、設計書、参加者向け仕様、配布資料、提出資料 |
 | [kit/](../kit/) | 教員から配布された参考実装 |
 
@@ -162,6 +163,20 @@ Web プロジェクトは Astro、TypeScript、Pyodide を使用する。
 
 Web の構成、技術選定、デプロイ、ブラウザ互換性は [Web 設計書](design/web.md) を参照する。開発コマンドは [Web README](../web/README.md)、Web 固有の開発指示は [web/AGENTS.md](../web/AGENTS.md) に記載する。
 
+## 紹介動画
+
+動画プロジェクトは Remotion、React、TypeScript を使用する。現在は制作環境の初期構成を整備している段階である。
+
+| パス | 役割 |
+| --- | --- |
+| [video/src/](../video/src/) | Remotion のエントリーポイント、コンポジション、動画の描画処理 |
+| `video/public/` | 動画制作で使用する静的素材 |
+| [video/scripts/](../video/scripts/) | 動画プロジェクトの CI・開発用スクリプト |
+| [video/biome-plugins/](../video/biome-plugins/) | Remotion 固有の静的解析ルール |
+| [video/remotion.config.ts](../video/remotion.config.ts) | Remotion のビルド・レンダリング設定 |
+
+動画の要件は [紹介動画の要件](design/video.md)、開発手順は [Video README](../video/README.md) を参照する。
+
 ## ネイティブ拡張
 
 C++23 と pybind11 による高速化のためのビルド基盤を用意している。現時点で C++ の実装はサンプルのみであり、公式エンジンと自作ソルバーは Python で動作する。
@@ -180,7 +195,7 @@ C++23 と pybind11 による高速化のためのビルド基盤を用意して�
 
 ## テストと CI/CD
 
-ゲーム側は [scripts/ci.sh](../scripts/ci.sh)、Web 側は [web/scripts/ci.sh](../web/scripts/ci.sh) を使用する。GitHub Actions の [CI/CD ワークフロー](../.github/workflows/ci-cd.yaml) でも同じスクリプトを実行する。
+ゲーム側は [scripts/ci.sh](../scripts/ci.sh)、Web 側は [web/scripts/ci.sh](../web/scripts/ci.sh)、動画側は [video/scripts/ci.sh](../video/scripts/ci.sh) を使用する。GitHub Actions の [CI/CD ワークフロー](../.github/workflows/ci-cd.yaml) でも同じスクリプトを実行する。
 
 | 対象 | 検証内容 |
 | --- | --- |
@@ -190,8 +205,9 @@ C++23 と pybind11 による高速化のためのビルド基盤を用意して�
 | プレイヤーインタフェース | 手動プレイ、状態のプレビュー、加点演出、ソルバー再生、履歴 |
 | Python・C++ | ビルド、フォーマット、リント、Python の型検査、テスト |
 | Web | 静的サイトのビルド、フォーマット、リント、型検査、デプロイ構成 |
+| 動画 | Remotion のバンドル、フォーマット、リント、型検査 |
 
-ゲーム側では uv、Ruff、Pyright、pytest、CMake、clang-format、clang-tidy、Make を使用する。Web 側では pnpm、Astro、Biome、TypeScript、Wrangler を使用する。
+ゲーム側では uv、Ruff、Pyright、pytest、CMake、clang-format、clang-tidy、Make を使用する。Web 側では pnpm、Astro、Biome、TypeScript、Wrangler を使用する。動画側では pnpm、Remotion、Biome、TypeScript を使用する。
 
 ゲーム側・Web 側の検証に成功した後、main ブランチからの所定の実行で Cloudflare Workers にブラウザ版を配信する。
 
