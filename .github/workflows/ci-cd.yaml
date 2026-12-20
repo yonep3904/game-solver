@@ -71,6 +71,27 @@ jobs:
       - name: Validate Workers deployment
         run: bash web/scripts/ci.sh deploy-check
 
+  video:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.9.0
+      - name: Set up dependencies
+        run: bash video/scripts/ci.sh setup
+      - name: Build Remotion bundle
+        run: bash video/scripts/ci.sh build
+      - name: Check formatting
+        run: bash video/scripts/ci.sh format
+      - name: Lint
+        run: bash video/scripts/ci.sh lint
+      - name: Type-check TypeScript
+        run: bash video/scripts/ci.sh typecheck
+
   deploy-web:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [game, web]
