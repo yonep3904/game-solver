@@ -1,10 +1,12 @@
 # ブラウザ版 GUI ゲーム
 
 Node.js と pnpm に加え、ゲームの Python ソースをまとめるために `python3` を使います。
+以下のコマンドはリポジトリルートから `web/` に移動して実行します。
 
 ```sh
+cd web
 pnpm install
-pnpm dev
+pnpm dev --background
 ```
 
 Astro が表示した URL をブラウザで開きます。読み込み時に Pyodide を jsDelivr から、Arcade と依存パッケージを PyPI から取得するため、ブラウザ側にインターネット接続が必要です。
@@ -21,7 +23,7 @@ bash scripts/ci.sh
 
 ## Cloudflare Workers への配信
 
-Wrangler は Astro が生成した `web/dist/` を静的アセットとして配信します。公開前にリポジトリルートから次のコマンドで構成を確認できます。
+Wrangler は Astro が生成した `web/dist/` を静的アセットとして配信します。公開前に `web/` ディレクトリで次のコマンドを実行して構成を確認できます。
 
 ```sh
 pnpm build
