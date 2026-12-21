@@ -3,11 +3,12 @@
     "target": "ES2018",
     "module": "Preserve",
     "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
     "lib": ["ES2022"],
-    "types": ["web", "react"],
+    "types": ["web", "react", "node"],
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "noUnusedLocals": true
