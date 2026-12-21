@@ -1,15 +1,14 @@
 node_modules
 dist
+build
+out
 .DS_Store
 .env
 
-# Ignore the output video from Git but not videos you import into src/.
-out
-
-.agents/
-.claude/
-
 # Agent skills
 /.agents/skills/
-/.claude/skills/
+/.claude/skills
 /skills-lock.json
+
+# Generated files
+public/generated/
