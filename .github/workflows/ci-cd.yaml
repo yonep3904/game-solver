@@ -84,7 +84,7 @@ jobs:
       - name: Set up dependencies
         run: bash video/scripts/ci.sh setup
       - name: Build Remotion bundle
-        run: bash video/scripts/ci.sh build
+        run: bash video/scripts/ci.sh bundle
       - name: Check formatting
         run: bash video/scripts/ci.sh format
       - name: Lint
