@@ -21,6 +21,27 @@ bash scripts/ci.sh
 
 静的配信の出力先は `web/dist/` です。ブラウザではネイティブ版と同じ Arcade 4.0.0.dev8、Pyglet 3.0.dev11 と Pyodide 0.29.4 を使用します。Python の起動処理で、描画間隔、タイマー、WebGL の整数テクスチャ変換、音声終了イベントを補正しています。依存バージョンを更新する際は、これらの補正を再検証してください。
 
+## ゲーム状態取得 API
+
+撮影やブラウザの自動操作で実際のゲーム状態を確認する場合は、開発サーバー起動時に環境変数を指定します。
+
+```sh
+PUBLIC_GAME_INSPECTION=1 pnpm dev --background
+```
+
+ゲームの起動完了後に `window.gameInspection` から読み取り専用の API を利用できます。
+設定を省略した場合は API が公開されません。静的ビルド時にも同じ環境変数を使用できます。
+
+```js
+window.gameInspection.getStatus();
+window.gameInspection.getProblem();
+window.gameInspection.getState();
+window.gameInspection.getLegalActions();
+window.gameInspection.getHistory();
+```
+
+戻り値の詳細と画面ごとの挙動は [Web 設計書](../docs/design/web.md#ゲーム状態取得-api) を参照してください。
+
 ## Cloudflare Workers への配信
 
 Wrangler は Astro が生成した `web/dist/` を静的アセットとして配信します。公開前に `web/` ディレクトリで次のコマンドを実行して構成を確認できます。

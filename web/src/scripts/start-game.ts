@@ -1,3 +1,4 @@
+/** Pyodide の読み込みとブラウザー版ゲームの起動処理。 */
 const pyodideModuleUrl =
   "https://cdn.jsdelivr.net/pyodide/v0.29.4/full/pyodide.mjs";
 
@@ -6,8 +7,36 @@ interface PyodideModule {
   loadPyodide(): Promise<{
     loadPackage(packages: string[]): Promise<void>;
     runPythonAsync(code: string): Promise<unknown>;
+    runPython(code: string): unknown;
     unpackArchive(buffer: ArrayBuffer, format: "zip"): void;
   }>;
+}
+
+/** 撮影や自動操作に使用する読み取り専用の状態取得 API。 */
+interface GameInspection {
+  getStatus(): unknown;
+  getProblem(): unknown;
+  getState(): unknown;
+  getLegalActions(): unknown;
+  getHistory(): unknown;
+}
+
+declare global {
+  interface Window {
+    gameInspection?: GameInspection;
+  }
+}
+
+/** Python の JSON 文字列を JavaScript の値として取得する。 */
+function readInspection(
+  runPython: (code: string) => unknown,
+  method: string,
+): unknown {
+  const result = runPython(`game_inspection.${method}()`);
+  if (typeof result !== "string") {
+    throw new Error("ゲーム状態の取得結果が JSON 文字列ではありません。");
+  }
+  return JSON.parse(result);
 }
 
 /** Web サイトの配信パスを基準にゲームの静的ファイルを取得する。 */
@@ -67,6 +96,23 @@ async function startGame(
         event.preventDefault();
       }
     });
+    if (import.meta.env.PUBLIC_GAME_INSPECTION === "1") {
+      const inspection = await fetchGameFile("inspection.py");
+      await pyodide.runPythonAsync(await inspection.text());
+
+      /** 指定された状態取得処理を Pyodide 上で実行する。 */
+      const read = (method: string): unknown =>
+        readInspection((code) => pyodide.runPython(code), method);
+
+      window.gameInspection = {
+        getStatus: () => read("get_status"),
+        getProblem: () => read("get_problem"),
+        getState: () => read("get_state"),
+        getLegalActions: () => read("get_legal_actions"),
+        getHistory: () => read("get_history"),
+      };
+    }
+
     startup.hidden = true;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -82,3 +128,5 @@ const statusElement = document.getElementById("status");
 if (startupElement && statusElement) {
   void startGame(startupElement, statusElement);
 }
+
+export {};
