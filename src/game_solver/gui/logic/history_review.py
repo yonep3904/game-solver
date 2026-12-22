@@ -53,6 +53,12 @@ class HistoryReview:
         return self._frames[self._turn][0]
 
     @property
+    def actions(self) -> tuple[Action, ...]:
+        """閲覧対象のプレイ全体の確定済み操作列を返す。"""
+
+        return tuple(action for action, _ in self._frames if action is not None)
+
+    @property
     def gain(self) -> int:
         """現在のターンで実際に獲得した点数を返す。"""
 

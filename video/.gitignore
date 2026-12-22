@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+out
+.DS_Store
+.env
+
+# Agent skills
+/.agents/skills/
+/.claude/skills
+/skills-lock.json
+
+# Generated files
+public/generated/

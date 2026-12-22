@@ -1,0 +1,4 @@
+`staticFile($path)` as $call where {
+  $path <: r"^[\x22\x27\x60](?:\.\.?/|public/|https?://|/|[A-Za-z]:[\\/]).*",
+  register_diagnostic(span=$call, message="Pass a path relative to public/ to staticFile(); use remote URLs directly.")
+}

@@ -62,6 +62,7 @@ include = [
     "src",
     "tests",
     "web/public/game/start.py",
+    "web/public/game/inspection.py",
 ]
 pythonVersion = "3.13"
 venvPath = "."

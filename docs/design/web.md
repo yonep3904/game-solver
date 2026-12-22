@@ -38,6 +38,7 @@ Arcade と Pyglet の開発版を使用しているのは、ブラウザ上で�
 | `/` | ゲームデモ。読み込み状況を表示し、起動完了後にゲーム画面を中央に表示する |
 | `/game/game.zip` | ビルド時に生成するゲームの Python ソース |
 | `/game/start.py` | ブラウザ用の起動処理 |
+| `/game/inspection.py` | 撮影・自動操作向けの状態取得処理 |
 
 起動中はローディングアニメーションと日本語の進捗メッセージを表示する。読み込みに成功した後はローディング表示を隠し、Arcade が生成した canvas にゲームを描画する。起動に失敗した場合はエラー内容をページ上に表示する。
 
@@ -47,7 +48,7 @@ Arcade と Pyglet の開発版を使用しているのは、ブラウザ上で�
 
 ```mermaid
 flowchart TD
-    SRC[共通 Python ソース] --> BUILD[build-game.py]
+    SRC[共通 Python ソース] --> BUILD[prepare-game.py]
     BUILD --> ZIP[game.zip]
     ASTRO[Astro ページ・TypeScript・CSS] --> DIST[静的サイト dist]
     ZIP --> DIST
@@ -65,7 +66,7 @@ flowchart TD
 
 ### Python ソースの共有
 
-`web/scripts/build-game.py` は `src/game_solver/` 内の Python ファイルを `web/public/game/game.zip` にまとめる。Arcade の GUI、ゲームエンジン、競技基盤などの共通ソースを同じコードベースから取得する。
+`web/scripts/prepare-game.py` は `src/game_solver/` 内の Python ファイルを `web/public/game/game.zip` にまとめる。Arcade の GUI、ゲームエンジン、競技基盤などの共通ソースを同じコードベースから取得する。
 
 開発サーバーの起動と静的サイトのビルドの前に、このアーカイブを作成する。開発サーバー起動後に Python ソースを変更した場合は、`pnpm prepare:game` でアーカイブを再生成してページを再読み込みする。
 
@@ -97,6 +98,45 @@ Python の実行環境や依存パッケージを外部配信元から取得す�
 | 描画間隔 | Arcade の標準起動処理における描画間隔の問題を回避するため、Pyglet のイベントループに明示的に1/60秒の描画間隔を指定する |
 
 互換処理はブラウザ用起動ソースに置き、ゲームのルールやネイティブ版の GUI への影響を抑えている。開発版ライブラリの内部実装に依存するため、Arcade、Pyglet、Pyodide のバージョンを変更した場合には各補正の必要性と動作を再検証する。
+
+### ゲーム状態取得 API
+
+紹介動画の撮影や自動操作では、Canvas に描画された情報を Python 側の実際のゲーム状態から確認できる。
+`PUBLIC_GAME_INSPECTION=1` を指定して Astro の開発サーバーを起動するか静的サイトをビルドすると、
+ゲーム起動後に `window.gameInspection` が公開される。設定を省略した場合は API が無効となる。
+
+[inspection.py](../../web/public/game/inspection.py) は Arcade の現在の画面を毎回参照し、`ManualPlay`、`PlayProgress`、`GameSession` または `HistoryReview` の情報を JSON に変換する。
+TypeScript 側は Pyodide を通じて同期的に呼び出し、通常の JavaScript の値として返す。
+
+| メソッド | 戻り値 |
+| --- | --- |
+| `getStatus()` | 画面の種類、seed、ターン、得点、操作可能状態など |
+| `getProblem()` | 盤面の固定情報。タイトル画面では `null` |
+| `getState()` | 確定状態と通電座標。履歴画面では閲覧中の状態、タイトル画面では `null` |
+| `getLegalActions()` | 確定状態での合法手。手動プレイ画面以外では空配列 |
+| `getHistory()` | プレイ全体で確定した操作列。タイトル画面では空配列 |
+
+`getStatus()` の `screen` は `title`、`playing`、`result`、`history`、`unknown` のいずれかである。
+タイトル画面では入力中の `seed` と `error` を返す。
+プレイ・リザルト画面では `turn`、`turnLimit`、`score`、`displayScore`、`acceptsInput`、
+`animating`（ターン演出中か）、`cursor`、`previewAction`、`rotationChoices`、`canConfirm` を返す。
+履歴画面では閲覧中の `turn`、最終ターンの `turnLimit`、閲覧中の `score`、`acceptsInput: false` を返す。
+seed は JavaScript の数値精度に依存しないよう文字列で表す。
+
+`getProblem()` は `width`、`height`、`turnLimit`、行優先の二次元配列 `board`、
+`batteryPositions`、`emergencyPositions` を返す。
+マスは `type` が `powerPlant`、`wire`、`facility`、`battery`、`emergency` のオブジェクト（空白は `null`）であり、
+種類に応じて `initialMask`、`points`、`capacity`、`deadline`、`bonus` を保持する。
+
+`getState()` は `turn`、`score`、`wireMasks`、`batteryCharge`、`emergencyEverPowered`、`poweredCells` を返す。
+配列の添字は Python API と同じ順序で、座標は `[x, y]` とする。
+操作は `type` を持つ JSON オブジェクトで表す。待機は `{"type": "wait"}`、回転は `{"type": "rotate", "x": 3, "y": 5, "orientation": 6}` の形式とする。
+`orientation` は回転後の配線の接続マスクであり、`previewAction`、`rotationChoices`、合法手、操作履歴で同じ形式を使用する。
+
+`score` は確定済みの累積得点、`displayScore` は演出中に GUI に表示される得点である。
+合法手が存在していてもターン演出中は入力を受け付けないため、
+自動操作では `acceptsInput` を確認してから次のキー入力を行う。
+状態取得 API はゲームの状態や操作履歴を変更しない。
 
 ## ブラウザの互換性と対応方針
 
@@ -164,7 +204,8 @@ GitHub Actions では、ゲーム側と Web 側を別々のジョブで検証す
 | デモページ | [index.astro](../../web/src/pages/index.astro) |
 | ゲーム起動 | [start-game.ts](../../web/src/scripts/start-game.ts) |
 | ブラウザ用互換処理 | [start.py](../../web/public/game/start.py) |
-| 共通ソースのアーカイブ生成 | [build-game.py](../../web/scripts/build-game.py) |
+| ゲーム状態取得 | [inspection.py](../../web/public/game/inspection.py) |
+| 共通ソースのアーカイブ生成 | [prepare-game.py](../../web/scripts/prepare-game.py) |
 | Web の検証コマンド | [ci.sh](../../web/scripts/ci.sh) |
 | Cloudflare Workers の設定 | [wrangler.jsonc](../../web/wrangler.jsonc) |
 | CI/CD | [ci-cd.yaml](../../.github/workflows/ci-cd.yaml) |

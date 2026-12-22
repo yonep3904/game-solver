@@ -1,0 +1,3 @@
+`Math.random()` as $call where {
+  register_diagnostic(span=$call, message="Use Remotion random(seed) for deterministic frames.")
+}

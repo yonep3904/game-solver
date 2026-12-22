@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "root": ".."
+  },
+  "files": {
+    "includes": ["**", "!**/*.svg"]
+  },
+  "formatter": {
+    "indentStyle": "space"
+  },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noRestrictedElements": {
+          "level": "error",
+          "options": {
+            "elements": {
+              "img": "Use Remotion Img to wait for image loading.",
+              "video": "Use a Remotion video component.",
+              "audio": "Use a Remotion audio component.",
+              "iframe": "Use Remotion IFrame to wait for loading."
+            }
+          }
+        }
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "remotion": {
+                "importNames": ["Config"],
+                "message": "Import Config from @remotion/cli/config."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    "./biome-plugins/deterministic-randomness.grit",
+    "./biome-plugins/static-file.grit",
+    "./biome-plugins/non-pure-animation.grit",
+    "./biome-plugins/background-image.grit",
+    "./biome-plugins/even-dimensions.grit"
+  ]
+}
