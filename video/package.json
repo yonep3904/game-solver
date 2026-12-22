@@ -11,7 +11,7 @@
   "private": true,
   "scripts": {
     "dev": "remotion studio",
-    "prepare:assets": "node --import tsx scripts/capture/main.ts",
+    "prepare:assets": "python3 scripts/prepare-assets.py",
     "bundle": "remotion bundle",
     "render": "remotion render MyComp out/introduction.mp4",
     "build": "pnpm run prepare:assets && pnpm run render",
