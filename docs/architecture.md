@@ -165,13 +165,15 @@ Web の構成、技術選定、デプロイ、ブラウザ互換性は [Web 設�
 
 ## 紹介動画
 
-動画プロジェクトは Remotion、React、TypeScript を使用する。現在は制作環境の初期構成を整備している段階である。
+動画プロジェクトは Remotion、React、TypeScript を使用する。Playwright を用いて Web 版ゲームの状態取得 API とキー操作による素材生成を自動化し、Mediabunny で録画の実測メタデータを取得する。現在は素材生成・編集の基盤を整備した段階である。
 
 | パス | 役割 |
 | --- | --- |
 | [video/src/](../video/src/) | Remotion のエントリーポイント、コンポジション、動画の描画処理 |
+| [video/src/capture/](../video/src/capture/) | ブラウザの管理、ゲーム操作、撮影と録画 |
+| [video/src/assets/](../video/src/assets/) | 撮影素材とメタデータの読み込み・検証、編集用フレーム区間の変換 |
 | `video/public/` | 動画制作で使用する静的素材 |
-| [video/scripts/](../video/scripts/) | 動画プロジェクトの CI・開発用スクリプト |
+| [video/scripts/](../video/scripts/) | Web サーバーの起動・停止、撮影シナリオ、CI・開発用スクリプト |
 | [video/biome-plugins/](../video/biome-plugins/) | Remotion 固有の静的解析ルール |
 | [video/remotion.config.ts](../video/remotion.config.ts) | Remotion のビルド・レンダリング設定 |
 

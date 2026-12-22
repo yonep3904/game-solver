@@ -67,7 +67,7 @@ Run `bash scripts/generate-stub.sh` after changing signatures exposed through py
 
 The browser version is a separate Node.js and pnpm project. Run `bash web/scripts/ci.sh` to check Web changes. Follow [web/AGENTS.md](web/AGENTS.md) for instructions specific to that project.
 
-The introduction video is a separate Remotion, React, TypeScript, and pnpm project in `video/`. Video components are in `video/src/`, static assets in `video/public/`, and development scripts in `video/scripts/`. Run `bash video/scripts/ci.sh` to check video changes. To install the Remotion agent skills locally, run `pnpm -C video run skills:install`.
+The introduction video is a separate Remotion, React, TypeScript, and pnpm project in `video/`. Video components are in `video/src/`, static assets in `video/public/`, and development scripts in `video/scripts/`. Run `bash video/scripts/ci.sh` to check video changes. To install the Remotion agent skills locally, run `pnpm -C video run setup:skills`.
 
 See the [CI/CD workflow](.github/workflows/ci-cd.yaml) for tool versions and the checks used in continuous integration.
 

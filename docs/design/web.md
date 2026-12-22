@@ -48,7 +48,7 @@ Arcade と Pyglet の開発版を使用しているのは、ブラウザ上で�
 
 ```mermaid
 flowchart TD
-    SRC[共通 Python ソース] --> BUILD[build-game.py]
+    SRC[共通 Python ソース] --> BUILD[prepare-game.py]
     BUILD --> ZIP[game.zip]
     ASTRO[Astro ページ・TypeScript・CSS] --> DIST[静的サイト dist]
     ZIP --> DIST
@@ -66,7 +66,7 @@ flowchart TD
 
 ### Python ソースの共有
 
-`web/scripts/build-game.py` は `src/game_solver/` 内の Python ファイルを `web/public/game/game.zip` にまとめる。Arcade の GUI、ゲームエンジン、競技基盤などの共通ソースを同じコードベースから取得する。
+`web/scripts/prepare-game.py` は `src/game_solver/` 内の Python ファイルを `web/public/game/game.zip` にまとめる。Arcade の GUI、ゲームエンジン、競技基盤などの共通ソースを同じコードベースから取得する。
 
 開発サーバーの起動と静的サイトのビルドの前に、このアーカイブを作成する。開発サーバー起動後に Python ソースを変更した場合は、`pnpm prepare:game` でアーカイブを再生成してページを再読み込みする。
 
@@ -205,7 +205,7 @@ GitHub Actions では、ゲーム側と Web 側を別々のジョブで検証す
 | ゲーム起動 | [start-game.ts](../../web/src/scripts/start-game.ts) |
 | ブラウザ用互換処理 | [start.py](../../web/public/game/start.py) |
 | ゲーム状態取得 | [inspection.py](../../web/public/game/inspection.py) |
-| 共通ソースのアーカイブ生成 | [build-game.py](../../web/scripts/build-game.py) |
+| 共通ソースのアーカイブ生成 | [prepare-game.py](../../web/scripts/prepare-game.py) |
 | Web の検証コマンド | [ci.sh](../../web/scripts/ci.sh) |
 | Cloudflare Workers の設定 | [wrangler.jsonc](../../web/wrangler.jsonc) |
 | CI/CD | [ci-cd.yaml](../../.github/workflows/ci-cd.yaml) |
