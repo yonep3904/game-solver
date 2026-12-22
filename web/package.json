@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "pnpm run prepare:game && astro dev",
-    "prepare:game": "python3 scripts/build-game.py",
+    "prepare:game": "python3 scripts/prepare-game.py",
     "build": "pnpm run prepare:game && astro build",
     "deploy": "wrangler deploy",
     "deploy:check": "wrangler deploy --dry-run",
