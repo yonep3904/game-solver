@@ -92,9 +92,15 @@ export class Capture implements CaptureApi {
       const context = await browser.newContext({
         viewport,
         deviceScaleFactor: 1,
-        recordVideo: recordingPath
-          ? { dir: dirname(recordingPath), size: viewport, fps: RECORDING_FPS }
-          : undefined,
+        ...(recordingPath
+          ? {
+              recordVideo: {
+                dir: dirname(recordingPath),
+                size: viewport,
+                fps: RECORDING_FPS,
+              },
+            }
+          : {}),
       });
 
       // 録画はページ生成時から始まるため、その直前の時刻を保存する
