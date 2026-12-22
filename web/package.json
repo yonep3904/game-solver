@@ -1,23 +1,31 @@
 {
   "name": "game-solver-web",
+  "version": "0.1.0",
+  "description": "Browser-based wiring puzzle game powered by Astro and Pyodide.",
+  "private": true,
   "type": "module",
-  "version": "0.0.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yonep3904/game-solver.git",
+    "directory": "web"
+  },
   "engines": {
-    "node": ">=22.23.4"
+    "node": "^22.23.4 || >=24"
   },
   "scripts": {
     "dev": "pnpm run prepare:game && astro dev",
     "prepare:game": "python3 scripts/prepare-game.py",
     "build": "pnpm run prepare:game && astro build",
+    "preview": "astro preview",
     "deploy": "wrangler deploy",
     "deploy:check": "wrangler deploy --dry-run",
-    "preview": "astro preview",
     "astro": "astro",
-    "typecheck": "astro check",
-    "lint": "biome lint .",
-    "lint:fix": "biome lint --write .",
     "format": "biome format .",
     "format:fix": "biome format --write .",
+    "lint": "biome lint .",
+    "lint:fix": "biome lint --write .",
+    "typecheck": "astro check",
     "check": "biome check .",
     "check:fix": "biome check --write ."
   },
