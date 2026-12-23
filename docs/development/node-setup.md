@@ -8,34 +8,13 @@
 
 ## 1. fnm のインストール
 
-以下は Ubuntu の Bash を想定した手順である。fnm のインストーラには `curl` と `unzip` が必要となる。
+公式インストーラを実行する。fnm のインストールとシェルの設定が自動で行われる。
 
 ```sh
-command -v curl
-command -v unzip
+curl -fsSL https://fnm.vercel.app/install | bash
 ```
 
-両方のパスが表示されることを確認してから、公式インストーラを実行する。インストール先はホームディレクトリ内で、管理者権限は不要である。必要なコマンドが存在しない場合は端末の管理者に相談する。
-
-```sh
-curl -fsSL https://fnm.vercel.app/install | bash -s -- --install-dir "$HOME/.local/share/fnm" --skip-shell
-```
-
-`~/.bashrc` の末尾に次の設定を追加する。
-
-```bash
-export PATH="$HOME/.local/share/fnm:$PATH"
-eval "$(fnm env --shell bash)"
-```
-
-Zsh を使用している場合は、同じ PATH 設定と `eval "$(fnm env --shell zsh)"` を `~/.zshrc` に追加する。
-
-ターミナルを開き直すか、Bash なら以下を実行して設定を読み込む。
-
-```sh
-source ~/.bashrc
-fnm --version
-```
+インストール後はターミナルを開き直すか、Bash の場合は `source ~/.bashrc` を実行する。
 
 ## 2. プロジェクトで使用する Node.js のインストール
 
@@ -48,13 +27,7 @@ node --version
 npm --version
 ```
 
-`node --version` が `v24.` で始まることを確認する。以後、新しいターミナルでも同じ Node.js を使用する場合は、現在のバージョンを fnm の既定値に設定できる。
-
-```sh
-fnm default "$(node --version)"
-```
-
-別の Node.js を使用していた場合や、プロジェクトで指定するバージョンが変更された場合は、リポジトリルートで再度 `fnm install` と `fnm use` を実行する。必要に応じて既定値も更新する。
+`node --version` が `v24.` で始まることを確認する。プロジェクトで指定するバージョンが変更された場合は、リポジトリルートで再度 `fnm install` と `fnm use` を実行する。
 
 ## 3. Python の型チェック
 
