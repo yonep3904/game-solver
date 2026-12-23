@@ -50,7 +50,7 @@ Follow the coding conventions for changes to code and configuration. Maintain co
 
 These instructions apply when maintaining the game and competition infrastructure.
 
-The repository root is the uv project. Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright uses Node.js 24.
+The repository root is the uv project. Use Python 3.13 and uv. Building the native extension requires a C++23 compiler. C++ checks require Make, clang-format, and clang-tidy. Pyright uses the Node.js version specified in [`.node-version`](.node-version). For machines without Node.js, follow the [Node.js setup guide](docs/development/node-setup.md).
 
 Run these commands from the repository root.
 

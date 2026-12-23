@@ -131,6 +131,7 @@ uv run python play_gui.py --solver solvers/my_solver.py --seed 0
 | [アーキテクチャ](docs/architecture.md) | 全体構成、モジュールの責務、実行と検証 |
 | [AGENTS.md](AGENTS.md) | 立場に応じた資料の参照先と開発ガイド |
 | [コーディング規約](docs/development/coding-conventions.md) | ゲーム作成者・競技運営者向けの実装規約 |
+| [Node.js の開発環境](docs/development/node-setup.md) | 学校端末などでの Node.js・pnpm の導入方法 |
 
 ## 技術構成
 
