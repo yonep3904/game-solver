@@ -5,8 +5,8 @@ import { setTimeout } from "node:timers/promises";
 import { FilePathSource, Input, WEBM } from "mediabunny";
 import type { Page, Video } from "playwright";
 
-import type { RecordingMetadata, SceneRange } from "@/assets/metadata.ts";
-import { type Screenshot, ScreenshotSession } from "./screenshot.ts";
+import type { RecordingMetadata, SceneRange } from "@/assets";
+import { type Screenshot, ScreenshotSession } from "./screenshot";
 
 /** 撮影シナリオから実行できる録画操作。 */
 export interface Recording extends Screenshot {
