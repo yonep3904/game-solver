@@ -38,8 +38,6 @@ Before modifying the game's implementation, read the relevant documents:
 
 Follow the coding conventions for changes to code and configuration. Maintain consistency between the official implementation, public specifications, and design documents. Update the relevant documentation when behavior or APIs change.
 
-Board generation and built-in solver strategies are still being refined. Use the current implementation and design documents when making changes, and base performance claims on measured results.
-
 ### Instructors and Evaluators
 
 - [README](README.md) — project overview and how to run the game and solvers.
