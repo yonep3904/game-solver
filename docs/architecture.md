@@ -20,6 +20,7 @@ flowchart LR
     S["game_solver/solvers/<br/>作成者のソルバー"] --> API
     PG[play_gui.py] --> GUI["gui/<br/>GUI の進行・描画"]
     W["web/<br/>ブラウザ版"] --> GUI
+    V["video/<br/>紹介動画"] --> W
     PC[play_cui.py] --> CUI["cui/<br/>端末用描画"]
     C --> G["game/<br/>ゲームルール・順位計算"]
     API --> G
@@ -170,10 +171,10 @@ Web の構成、技術選定、デプロイ、ブラウザ互換性は [Web 設�
 | パス | 役割 |
 | --- | --- |
 | [video/src/](../video/src/) | Remotion のエントリーポイント、コンポジション、動画の描画処理 |
-| [video/src/capture/](../video/src/capture/) | ブラウザの管理、ゲーム操作、撮影と録画 |
 | [video/src/assets/](../video/src/assets/) | 撮影素材とメタデータの読み込み・検証、編集用フレーム区間の変換 |
 | `video/public/` | 動画制作で使用する静的素材 |
-| [video/scripts/](../video/scripts/) | Web サーバーの起動・停止、撮影シナリオ、CI・開発用スクリプト |
+| [video/scripts/](../video/scripts/) | Web サーバーの起動・停止、素材生成、CI・開発用スクリプト |
+| [video/scripts/capture/](../video/scripts/capture/) | 撮影シナリオ、ブラウザの管理、ゲーム操作、撮影と録画 |
 | [video/biome-plugins/](../video/biome-plugins/) | Remotion 固有の静的解析ルール |
 | [video/remotion.config.ts](../video/remotion.config.ts) | Remotion のビルド・レンダリング設定 |
 

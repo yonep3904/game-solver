@@ -20,7 +20,59 @@
   },
   "linter": {
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "style": {
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": false,
+            "conventions": [
+              {
+                "selector": {
+                  "kind": "classMember",
+                  "modifiers": ["private"]
+                },
+                "match": "_(.+)",
+                "formats": ["camelCase"]
+              }
+            ]
+          }
+        },
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "options": {
+            "style": "interface"
+          }
+        },
+        "noDefaultExport": "error",
+        "useImportType": "error",
+        "useExportType": "error"
+      },
+      "performance": {
+        "noReExportAll": "error"
+      },
+      "suspicious": {
+        "noTsIgnore": "error"
+      }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/*.config.js",
+        "**/*.config.mjs",
+        "**/*.config.cjs",
+        "**/*.config.ts",
+        "**/*.config.mts",
+        "**/*.config.cts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
+  ]
 }

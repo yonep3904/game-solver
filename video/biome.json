@@ -39,7 +39,38 @@
               }
             }
           }
-        }
+        },
+        "useNamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": false,
+            "conventions": [
+              {
+                "selector": {
+                  "kind": "classMember",
+                  "modifiers": ["private"]
+                },
+                "match": "_(.+)",
+                "formats": ["camelCase"]
+              }
+            ]
+          }
+        },
+        "useConsistentTypeDefinitions": {
+          "level": "error",
+          "options": {
+            "style": "interface"
+          }
+        },
+        "noDefaultExport": "error",
+        "useImportType": "error",
+        "useExportType": "error"
+      },
+      "performance": {
+        "noReExportAll": "error"
+      },
+      "suspicious": {
+        "noTsIgnore": "error"
       }
     }
   },
@@ -49,5 +80,24 @@
     "./biome-plugins/non-pure-animation.grit",
     "./biome-plugins/background-image.grit",
     "./biome-plugins/even-dimensions.grit"
+  ],
+  "overrides": [
+    {
+      "includes": [
+        "**/*.config.js",
+        "**/*.config.mjs",
+        "**/*.config.cjs",
+        "**/*.config.ts",
+        "**/*.config.mts",
+        "**/*.config.cts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    }
   ]
 }

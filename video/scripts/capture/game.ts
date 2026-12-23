@@ -11,7 +11,7 @@ import type {
   RotateAction,
   State,
   TitleStatus,
-} from "./types.ts";
+} from "./types";
 
 const POLL_INTERVAL_MS = 50;
 const INPUT_TIMEOUT_MS = 15_000;

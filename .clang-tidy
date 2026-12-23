@@ -12,10 +12,24 @@ Checks: >
   bugprone-suspicious-memory-comparison,
   bugprone-suspicious-semicolon,
   bugprone-use-after-move,
-  misc-include-cleaner
+  misc-include-cleaner,
+  readability-identifier-naming,
+  modernize-use-override,
+  cppcoreguidelines-virtual-class-destructor,
+  misc-multiple-inheritance,
+  fuchsia-virtual-inheritance
 CheckOptions:
   misc-include-cleaner.UnusedIncludes: false
   # pybind11.h exposes the module macro and argument annotations.
   misc-include-cleaner.IgnoreHeaders: 'pybind11/(detail/common|cast)\.h$'
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.MethodCase: lower_case
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.PrivateMemberCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: '_'
+  readability-identifier-naming.PrivateMethodCase: lower_case
+  readability-identifier-naming.PrivateMethodSuffix: '_'
 WarningsAsErrors: ''
 HeaderFilterRegex: '(^|/)cpp/'

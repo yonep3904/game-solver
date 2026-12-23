@@ -1,7 +1,7 @@
 /** 紹介動画用の素材を生成する撮影シナリオ。 */
 
 import { resolve } from "node:path";
-import { Capture } from "@/capture";
+import { Capture } from "./capture";
 
 const capture = new Capture({
   url: process.env.GAME_URL ?? "http://localhost:4321/",

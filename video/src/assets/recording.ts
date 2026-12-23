@@ -75,11 +75,11 @@ export function getSceneFrames(
   name: string,
   fps: number,
 ): FrameRange {
-  if (!Object.hasOwn(metadata.scenes, name)) {
+  const range = metadata.scenes[name];
+  if (range === undefined || !Object.hasOwn(metadata.scenes, name)) {
     throw new Error(`Unknown recording scene: ${name}.`);
   }
 
-  const range = metadata.scenes[name];
   const startFrame = toFrame(range.startMs, fps);
   const endFrame = toFrame(range.endMs, fps);
   if (endFrame <= startFrame) {
@@ -95,9 +95,10 @@ export function getMarkerFrame(
   name: string,
   fps: number,
 ): number {
-  if (!Object.hasOwn(metadata.markers, name)) {
+  const marker = metadata.markers[name];
+  if (marker === undefined || !Object.hasOwn(metadata.markers, name)) {
     throw new Error(`Unknown recording marker: ${name}.`);
   }
 
-  return toFrame(metadata.markers[name], fps);
+  return toFrame(marker, fps);
 }

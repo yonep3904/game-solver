@@ -2,9 +2,9 @@
 
 import { dirname, extname, resolve } from "node:path";
 import { chromium, type Page } from "playwright";
-import { BrowserGame, type Game } from "./game.ts";
-import { type Recording, RecordingSession } from "./recording.ts";
-import { type Screenshot, ScreenshotSession } from "./screenshot.ts";
+import { BrowserGame, type Game } from "./game";
+import { type Recording, RecordingSession } from "./recording";
+import { type Screenshot, ScreenshotSession } from "./screenshot";
 
 const DEFAULT_VIEWPORT = { width: 1100, height: 730 };
 const STARTUP_TIMEOUT_MS = 120_000;
@@ -92,9 +92,15 @@ export class Capture implements CaptureApi {
       const context = await browser.newContext({
         viewport,
         deviceScaleFactor: 1,
-        recordVideo: recordingPath
-          ? { dir: dirname(recordingPath), size: viewport, fps: RECORDING_FPS }
-          : undefined,
+        ...(recordingPath
+          ? {
+              recordVideo: {
+                dir: dirname(recordingPath),
+                size: viewport,
+                fps: RECORDING_FPS,
+              },
+            }
+          : {}),
       });
 
       // 録画はページ生成時から始まるため、その直前の時刻を保存する
