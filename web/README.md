@@ -4,7 +4,9 @@ Astro、TypeScript、Pyodide を使用して配線パズルゲームのブラウ
 
 ## 開発環境と実行方法
 
-Node.js 24、pnpm、Python 3 を使用します。リポジトリルートから以下を実行し、依存関係をインストールします。
+Node.js 24、pnpm、Python 3 を使用します。Node.js と pnpm が未導入の場合は [Node.js の開発環境](../docs/development/node-setup.md) を参照してください。
+
+リポジトリルートから以下を実行し、依存関係をインストールします。
 
 ```sh
 pnpm -C web install --frozen-lockfile
