@@ -43,8 +43,8 @@ pnpm dev
 | パス                                                   | 役割                                                              |
 | ------------------------------------------------------ | ----------------------------------------------------------------- |
 | [src/](src/)                                           | Remotion のエントリーポイントとコンポジション                     |
-| [src/capture/](src/capture/)                           | Playwright によるブラウザ管理、ゲーム操作、静止画撮影、録画       |
 | [src/assets/](src/assets/)                             | Remotion からの素材読み込み、メタデータ検証、フレーム区間への変換 |
+| [scripts/capture/](scripts/capture/)                   | Playwright によるブラウザ管理、ゲーム操作、静止画撮影、録画       |
 | [scripts/capture/main.ts](scripts/capture/main.ts)     | 撮影シナリオ                                                      |
 | [scripts/prepare-assets.py](scripts/prepare-assets.py) | Web サーバーの起動・停止と撮影の自動化                            |
 | [scripts/ci.sh](scripts/ci.sh)                         | ビルド・検証用スクリプト                                          |
@@ -66,7 +66,7 @@ pnpm dev
 GAME_URL=http://localhost:4321/ node --import tsx scripts/capture/main.ts
 ```
 
-撮影ライブラリは `@/capture` からインポートします。`Capture` はブラウザ管理を担当し、`ScreenshotSession`・`RecordingSession` が素材を保存します。`outputDir` に保存先を指定し、シナリオ内ではそこからの相対パスを使います。
+撮影シナリオ（`scripts/capture/main.ts`）から撮影ライブラリを `./capture` でインポートします。`Capture` はブラウザ管理を担当し、`ScreenshotSession`・`RecordingSession` が素材を保存します。`outputDir` に保存先を指定し、シナリオ内ではそこからの相対パスを使います。
 
 `capture.run()` ではゲーム操作とスクリーンショット、`capture.record()` ではこれらに加えてシーン・マーカーの記録と映像の保持を行えます。ゲーム操作はキー入力と Web 版の [ゲーム状態取得 API](../docs/design/web.md#ゲーム状態取得-api) を組み合わせ、操作の反映や演出の終了を確認します。seed は文字列で指定します。
 
