@@ -69,11 +69,10 @@ def draw_result(labels: Labels, *, seed: int, score: int, turns: int) -> None:
     draw = labels.draw
     draw(
         "result_title",
-        "SHIFT COMPLETE",
+        "ゲーム終了",
         _RESULT_AREA.x,
         *_RESULT_HEADING,
         ACCENT_COLOR,
-        mono=True,
         anchor_x="center",
     )
     draw(
@@ -85,14 +84,12 @@ def draw_result(labels: Labels, *, seed: int, score: int, turns: int) -> None:
         anchor_x="center",
     )
 
-    turn_label = "turn" if turns == 1 else "turns"
     draw(
         "result_detail",
-        f"{turns} {turn_label}  /  Seed {str(seed)[:SEED_DISPLAY_LIMIT]}",
+        f"{turns}ターン  /  シード値 {str(seed)[:SEED_DISPLAY_LIMIT]}",
         _RESULT_AREA.x,
         *_RESULT_DETAIL,
         MUTED_TEXT_COLOR,
-        mono=True,
         anchor_x="center",
     )
 
@@ -110,10 +107,9 @@ def draw_replay_result(labels: Labels, solver_name: str, elapsed_sec: float) -> 
 
     labels.draw(
         "solve_time",
-        f"Solve time  {elapsed_sec:.{_SOLVE_TIME_DECIMALS}f} s",
+        f"解答時間  {elapsed_sec:.{_SOLVE_TIME_DECIMALS}f} 秒",
         _RESULT_AREA.x,
         *_SOLVE_TIME_LABEL,
         ACCENT_COLOR,
-        mono=True,
         anchor_x="center",
     )

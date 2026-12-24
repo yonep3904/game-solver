@@ -275,15 +275,15 @@ class BoardRenderer:
             case EmergencyFacility(points=points, bonus=reward, deadline=deadline):
                 emergency = self.lighting.board.emergency_at(x, y, deadline)
                 if self.lighting.emergency_remaining(x, y, emergency):
-                    caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
+                    caption = f"緊急施設　毎ターン {points} pt　{deadline}ターン目までに初通電で +{reward} pt"
                 else:
-                    caption = f"Facility  ·  {points} pt/turn"
+                    caption = f"通常施設　毎ターン {points} pt"
             case BatteryFacility(points=points, capacity=capacity):
                 caption = (
-                    f"Battery  ·  {points} pt/turn  ·  Stores {capacity} turns of power"
+                    f"蓄電施設　毎ターン {points} pt　最大{capacity}ターン分を蓄電"
                 )
             case Facility(points=points):
-                caption = f"Facility  ·  {points} pt/turn"
+                caption = f"通常施設　毎ターン {points} pt"
             case _:
                 return
 

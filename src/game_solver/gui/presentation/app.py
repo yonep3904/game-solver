@@ -22,7 +22,7 @@ def _create_window() -> arcade.Window:
     return arcade.Window(
         round(WIDTH * WINDOW_SCALE),
         round(HEIGHT * WINDOW_SCALE),
-        "Grid Restore / Arcade",
+        "廻路",
         antialiasing=True,
     )
 

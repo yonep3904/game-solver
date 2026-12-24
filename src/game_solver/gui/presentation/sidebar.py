@@ -43,7 +43,7 @@ _SCORE_GAIN_POSITIONS: Final = tuple(
     for slot, offset in enumerate(_SCORE_GAIN_Y_OFFSETS)
 )
 _TURN_LABEL: Final = (775, 497, 14)
-_SEED_LABEL: Final = (775, 444, 12)
+_SEED_LABEL: Final = (775, 444, 10)
 
 # ターン進行バーの始点、長さ、線幅
 _TURN_BAR_X: Final = 775
@@ -79,17 +79,17 @@ _HISTORY_ACTION_LABEL: Final = (775, 310, 15)
 _SHORTCUT_Y: Final = 22
 _SHORTCUT_RIGHT: Final = 1044
 MANUAL_SHORTCUTS: Final[tuple[Shortcut, ...]] = (
-    ("move", "Move", "↑↓←→"),
-    ("rotate", "Rotate", "Tab"),
-    ("confirm", "Confirm", "Enter"),
-    ("hold", "Hold", "Space"),
-    ("clear", "Clear", "Esc"),
+    ("move", "移動", "↑↓←→"),
+    ("rotate", "回転", "Tab"),
+    ("confirm", "確定", "Enter"),
+    ("hold", "待機", "Space"),
+    ("clear", "取消", "Esc"),
 )
 
 HISTORY_SHORTCUTS: Final[tuple[Shortcut, ...]] = (
-    ("history_move", "Move", "←→"),
-    ("history_jump", "First/Last", "Home/End"),
-    ("history_back", "Back", "Esc"),
+    ("history_move", "移動", "←→"),
+    ("history_jump", "最初・最後", "Home/End"),
+    ("history_back", "戻る", "Esc"),
 )
 
 # ソルバ再生用のラベル配置
@@ -116,10 +116,9 @@ def draw_sidebar(
     draw("score_unit", "pt", *_SCORE_UNIT_LABEL, TEXT_COLOR, anchor_x="right")
     draw(
         "turn",
-        f"TURN  {turn:0{_TURN_DIGITS}d} / {limit:0{_TURN_DIGITS}d}",
+        f"ターン  {turn:0{_TURN_DIGITS}d} / {limit:0{_TURN_DIGITS}d}",
         *_TURN_LABEL,
         ACCENT_COLOR,
-        mono=True,
     )
 
     # バー全体を描き、その上に消化済みターンの割合を重ねる
@@ -143,10 +142,9 @@ def draw_sidebar(
 
     draw(
         "seed",
-        f"SEED  {str(seed)[:SEED_DISPLAY_LIMIT]}",
+        f"シード値  {str(seed)[:SEED_DISPLAY_LIMIT]}",
         *_SEED_LABEL,
         MUTED_TEXT_COLOR,
-        mono=True,
     )
 
 
@@ -170,7 +168,6 @@ def draw_score_gains(
             y,
             _SCORE_GAIN_FONT_SIZE,
             (*gain.color, gain.alpha),
-            mono=True,
             bold=True,
             anchor_x="center",
         )
@@ -188,20 +185,19 @@ def draw_manual_sidebar(
     gain = score_preview.wait_gain if rotation_gain is None else rotation_gain
     draw(
         "gain",
-        f"GAIN  {gain:+d} pt",
+        f"獲得点  {gain:+d} pt",
         *_GAIN_LABEL,
         MUTED_TEXT_COLOR if rotation_gain is None else ACCENT_COLOR,
-        mono=True,
     )
 
     if is_animating:
-        draw("status", "Powering the grid…", *_MANUAL_STATUS_LABEL, ACCENT_COLOR)
+        draw("status", "通電中…", *_MANUAL_STATUS_LABEL, ACCENT_COLOR)
 
     # 操作案内は選択中や確定演出中も同じ位置に表示する
-    draw("help", "Move with the arrow keys or mouse.", *_UPPER_HINT_LABEL)
+    draw("help", "矢印キーかマウスでマスを選択", *_UPPER_HINT_LABEL)
     draw(
         "help_cycle",
-        "Click or press Tab to rotate a wire.",
+        "クリックかTabキーでマスを回転",
         *_LOWER_HINT_LABEL,
         MUTED_TEXT_COLOR,
     )
@@ -213,40 +209,37 @@ def draw_history_sidebar(labels: Labels, *, gain: int, action: Action | None) ->
     draw = labels.draw
     draw(
         "history_header",
-        "TURN HISTORY",
+        "プレイ履歴",
         *_HISTORY_HEADER_LABEL,
         ACCENT_COLOR,
-        mono=True,
         bold=True,
     )
     draw(
         "history_gain",
-        f"GAIN  {gain:+d} pt",
+        f"獲得点  {gain:+d} pt",
         *_GAIN_LABEL,
         MUTED_TEXT_COLOR if action is None else ACCENT_COLOR,
-        mono=True,
     )
 
     match action:
         case Rotate(x, y):
-            caption = f"ROTATE  ({x}, {y})"
+            caption = f"回転  ({x}, {y})"
         case Wait():
-            caption = "WAIT"
+            caption = "待機"
         case None:
-            caption = "INITIAL STATE"
+            caption = "初期状態"
 
     draw(
         "history_action_heading",
-        "ACTION",
+        "操作",
         *_HISTORY_ACTION_HEADING,
         MUTED_TEXT_COLOR,
-        mono=True,
     )
-    draw("history_action", caption, *_HISTORY_ACTION_LABEL, mono=True)
+    draw("history_action", caption, *_HISTORY_ACTION_LABEL)
 
 
 def draw_replay_sidebar(labels: Labels, solver_name: str) -> None:
     """再生中のソルバ名と自動再生の案内を描く。"""
 
     labels.draw("solver", solver_name[:_SOLVER_NAME_LIMIT], *_SOLVER_LABEL)
-    labels.draw("auto", "Auto playing…", *_REPLAY_STATUS_LABEL, MUTED_TEXT_COLOR)
+    labels.draw("auto", "自動再生中…", *_REPLAY_STATUS_LABEL, MUTED_TEXT_COLOR)
