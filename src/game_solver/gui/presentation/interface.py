@@ -1,5 +1,6 @@
 """Arcade の画面レイアウトと共通部品。"""
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Final, Literal
@@ -84,7 +85,9 @@ _SYSTEM_FONT: Final = (
     "sans-serif",
 )
 _DOT_FONT: Final = ("DotGothic16",)
-FONT: Final = _DOT_FONT if FONT_PATH.is_file() else _SYSTEM_FONT
+FONT: Final = (
+    _DOT_FONT if sys.platform == "emscripten" or FONT_PATH.is_file() else _SYSTEM_FONT
+)
 MONO: Final = ("DejaVu Sans Mono", "Courier New")
 
 _BUTTON_FONT_SIZE: Final = 12

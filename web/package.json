@@ -14,9 +14,10 @@
     "node": "^22.23.4 || >=24"
   },
   "scripts": {
-    "dev": "pnpm run prepare:game && astro dev",
+    "dev": "pnpm run prepare:fonts && pnpm run prepare:game && astro dev",
+    "prepare:fonts": "python3 ../scripts/prepare-fonts.py --web",
     "prepare:game": "python3 scripts/prepare-game.py",
-    "build": "pnpm run prepare:game && astro build",
+    "build": "pnpm run prepare:fonts && pnpm run prepare:game && astro build",
     "preview": "astro preview",
     "deploy": "wrangler deploy",
     "deploy:check": "wrangler deploy --dry-run",

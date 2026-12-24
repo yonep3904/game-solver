@@ -28,6 +28,7 @@ Astro が表示した URL をブラウザで開きます。読み込み時に Py
 | コマンド                | 内容                                  |
 | ----------------------- | ------------------------------------- |
 | `pnpm dev --background` | ゲームの開発サーバーを起動            |
+| `pnpm prepare:fonts`    | DotGothic16 とライセンスを配置        |
 | `pnpm prepare:game`     | 共通の Python ソースを ZIP にまとめる |
 | `pnpm build`            | ゲームの準備と静的サイトのビルド      |
 | `pnpm preview`          | ビルドした静的サイトをプレビュー      |
@@ -54,7 +55,9 @@ Astro が表示した URL をブラウザで開きます。読み込み時に Py
 
 ## ゲームの準備と起動
 
-`dev` と `build` は `prepare:game` を実行し、共通のゲームエンジンと Arcade GUI の Python ソースを `public/game/game.zip` にまとめます。`public/game/start.py` はブラウザ用の起動ソースで、Astro がそのまま配信します。開発サーバーの起動後に `src/game_solver/` を変更した場合は、`pnpm prepare:game` を実行してからページを再読み込みします。
+`dev` と `build` は最初に `prepare:fonts` を実行します。[準備スクリプト](../scripts/prepare-fonts.py) は初回に GitHub から DotGothic16 Regular を取得し、SHA-256 が一致する場合は次回から再利用します。ネイティブ版の TTF と配信用の `public/game/fonts/` は Git 管理外です。ライセンスは TTF と一緒に配信します。
+
+続いて `prepare:game` を実行し、共通のゲームエンジンと Arcade GUI の Python ソースを `public/game/game.zip` にまとめます。`public/game/start.py` はブラウザ用の起動ソースで、Astro がそのまま配信します。開発サーバーの起動後に `src/game_solver/` を変更した場合は、`pnpm prepare:game` を実行してからページを再読み込みします。
 
 ブラウザではデスクトップ版と同じ Arcade 4.0.0.dev8、Pyglet 3.0.dev11 と Pyodide 0.29.4 を使用します。Python の起動処理で、描画間隔、タイマー、WebGL の整数テクスチャ変換、音声終了イベントを補正しています。依存バージョンを更新する際は、これらの補正を再検証してください。
 
