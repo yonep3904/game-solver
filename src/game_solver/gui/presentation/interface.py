@@ -1,6 +1,7 @@
 """Arcade の画面レイアウトと共通部品。"""
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Final, Literal
 
 import arcade
@@ -73,7 +74,17 @@ TITLE_CIRCUIT_TRACE_COLOR: Final[RGB] = (48, 146, 130)
 # リザルト画面で盤面を暗くする半透明の色
 RESULT_OVERLAY_COLOR: Final[RGBA] = (5, 9, 21, 201)
 
-FONT: Final = ("Noto Sans CJK JP", "DejaVu Sans", "Arial")
+FONT_PATH: Final = Path(__file__).parent / "fonts" / "DotGothic16-Regular.ttf"
+_SYSTEM_FONT: Final = (
+    "Noto Sans CJK JP",
+    "Noto Sans JP",
+    "Yu Gothic",
+    "Meiryo",
+    "Hiragino Sans",
+    "sans-serif",
+)
+_DOT_FONT: Final = ("DotGothic16",)
+FONT: Final = _DOT_FONT if FONT_PATH.is_file() else _SYSTEM_FONT
 MONO: Final = ("DejaVu Sans Mono", "Courier New")
 
 _BUTTON_FONT_SIZE: Final = 12
@@ -120,7 +131,7 @@ class Labels:
         size: float,
         color: RGB | RGBA = TEXT_COLOR,
         *,
-        mono: bool = False,
+        font_name: tuple[str, ...] = FONT,
         bold: bool = False,
         anchor_x: Literal["left", "center", "right"] = "left",
     ) -> arcade.Text:
@@ -134,8 +145,8 @@ class Labels:
                 y,
                 color,
                 size,
-                bold=bold,
-                font_name=MONO if mono else FONT,
+                bold=bold and font_name != _DOT_FONT,
+                font_name=font_name,
                 anchor_x=anchor_x,
                 anchor_y="center",
             )
@@ -162,6 +173,7 @@ def draw_shortcut(
         y,
         _SHORTCUT_ACTION_SIZE,
         MUTED_TEXT_COLOR,
+        font_name=_SYSTEM_FONT,
         anchor_x="right",
     )
     width = len(binding) * _SHORTCUT_KEY_CHAR_WIDTH + 2 * _SHORTCUT_KEY_PADDING
@@ -177,7 +189,7 @@ def draw_shortcut(
         y,
         _SHORTCUT_KEY_SIZE,
         TEXT_COLOR,
-        mono=True,
+        font_name=MONO,
         bold=True,
         anchor_x="center",
     )

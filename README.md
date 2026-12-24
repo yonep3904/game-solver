@@ -32,8 +32,11 @@ iPhone・iPad のブラウザや iMac の Safari では起動・描画に問題�
 
 ```sh
 uv sync
+uv run python scripts/prepare-fonts.py
 uv run python play_gui.py
 ```
+
+フォントの準備は初回のみ必要です。省略すると端末のフォントで起動します。
 
 タイトル画面で seed を指定して開始できます。空欄の場合はランダムな盤面になります。特定の盤面で遊ぶ場合は次のように起動することもできます。
 

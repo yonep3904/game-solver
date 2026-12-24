@@ -30,6 +30,7 @@ from .interface import (
     EMERGENCY_COLOR,
     EMPTY_TILE_COLOR,
     INACTIVE_COLOR,
+    MONO,
     MUTED_TEXT_COLOR,
     NODE_BACKGROUND_COLOR,
     OCCUPIED_TILE_COLOR,
@@ -392,7 +393,7 @@ class BoardRenderer:
             cy,
             max(_FACILITY_FONT_MIN, self.cell_size * _FACILITY_FONT_RATIO),
             TEXT_COLOR if light.intensity else MUTED_TEXT_COLOR,
-            mono=True,
+            font_name=MONO,
             bold=True,
             anchor_x="center",
         )
@@ -434,7 +435,7 @@ class BoardRenderer:
             cy - self.cell_size * _EMERGENCY_BONUS_Y_RATIO,
             size,
             EMERGENCY_COLOR,
-            mono=True,
+            font_name=MONO,
             bold=True,
             anchor_x="right",
         )
@@ -488,7 +489,7 @@ class BoardRenderer:
             by,
             size,
             EMERGENCY_BADGE_TEXT_COLOR,
-            mono=True,
+            font_name=MONO,
             bold=True,
             anchor_x="center",
         )

@@ -14,6 +14,7 @@ from .board import BoardRenderer
 from .interface import (
     EFFECT_TEXTURE_COLOR,
     EMERGENCY_COLOR,
+    MONO,
     POWERED_COLOR,
     PULSE_HEAD_COLOR,
     RGB,
@@ -247,7 +248,7 @@ class BoardEffects:
                 y + self.board.cell_size * _POINT_BASE_OFFSET + _POINT_RISE * progress,
                 _POINT_FONT_SIZE,
                 (*color, alpha),
-                mono=True,
+                font_name=MONO,
                 bold=True,
                 anchor_x="center",
             )
