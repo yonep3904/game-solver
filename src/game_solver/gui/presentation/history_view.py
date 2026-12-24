@@ -37,12 +37,16 @@ class HistoryView(arcade.View):
         self.ui = create_ui_manager()
 
         self.previous_button = add_button(
-            self.ui, HISTORY_PREVIOUS_AREA, "← Previous", partial(self._move, -1)
+            self.ui, HISTORY_PREVIOUS_AREA, "← 前のターン", partial(self._move, -1)
         )
         self.next_button = add_button(
-            self.ui, HISTORY_NEXT_AREA, "Next →", partial(self._move, 1), primary=True
+            self.ui,
+            HISTORY_NEXT_AREA,
+            "次のターン →",
+            partial(self._move, 1),
+            primary=True,
         )
-        add_button(self.ui, HISTORY_BACK_AREA, "Back to results", return_to_results)
+        add_button(self.ui, HISTORY_BACK_AREA, "結果に戻る", return_to_results)
         self._sync_buttons()
 
     def on_show_view(self) -> None:

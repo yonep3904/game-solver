@@ -68,10 +68,14 @@ async function startGame(
       'import micropip\nawait micropip.install("arcade==4.0.0.dev8", pre=True)',
     );
 
-    const [game, start] = await Promise.all([
+    const [game, start, font] = await Promise.all([
       fetchGameFile("game.zip"),
       fetchGameFile("start.py"),
+      fetchGameFile("fonts/DotGothic16-Regular.ttf"),
     ]);
+    // Pyglet が初回描画でフォントを選択する前に Canvas へ登録する。
+    const face = new FontFace("DotGothic16", await font.arrayBuffer());
+    document.fonts.add(await face.load());
     // start.py が game_solver を import できるよう、先に Pyodide のファイルシステムへ展開する
     pyodide.unpackArchive(await game.arrayBuffer(), "zip");
     await pyodide.runPythonAsync(await start.text());

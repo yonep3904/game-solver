@@ -86,12 +86,12 @@ class GameView[PlayT: PlayViewSource](arcade.View):
             primary=True,
         )
         self.history_button = add_button(
-            self.ui, areas[1], "View history", self._open_history
+            self.ui, areas[1], "履歴を見る", self._open_history
         )
         result_buttons = [self.retry_button, self.history_button]
         if return_to_title is not None:
             result_buttons.append(
-                add_button(self.ui, areas[2], "Return to title", return_to_title)
+                add_button(self.ui, areas[2], "タイトルへ戻る", return_to_title)
             )
         self._result_buttons = tuple(result_buttons)
         self._sync_result_buttons()
@@ -204,7 +204,7 @@ class GameView[PlayT: PlayViewSource](arcade.View):
         draw_score_gains(self.labels, progress.effects, progress.state.turn)
         self._draw_mode_sidebar()
 
-        sound = "Sound off" if self.muted else "Sound on"
+        sound = "効果音オフ" if self.muted else "効果音オン"
         draw_sidebar_shortcuts(
             self.labels, (*self._mode_shortcuts(), ("sound", sound, "M"))
         )

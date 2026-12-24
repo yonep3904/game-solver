@@ -30,6 +30,7 @@ from .interface import (
     EMERGENCY_COLOR,
     EMPTY_TILE_COLOR,
     INACTIVE_COLOR,
+    MONO,
     MUTED_TEXT_COLOR,
     NODE_BACKGROUND_COLOR,
     OCCUPIED_TILE_COLOR,
@@ -275,15 +276,15 @@ class BoardRenderer:
             case EmergencyFacility(points=points, bonus=reward, deadline=deadline):
                 emergency = self.lighting.board.emergency_at(x, y, deadline)
                 if self.lighting.emergency_remaining(x, y, emergency):
-                    caption = f"Emergency  ·  {points} pt/turn  ·  First power by turn {deadline}: +{reward}"
+                    caption = f"緊急施設　毎ターン {points} pt　{deadline}ターン目までに初通電で +{reward} pt"
                 else:
-                    caption = f"Facility  ·  {points} pt/turn"
+                    caption = f"通常施設　毎ターン {points} pt"
             case BatteryFacility(points=points, capacity=capacity):
                 caption = (
-                    f"Battery  ·  {points} pt/turn  ·  Stores {capacity} turns of power"
+                    f"蓄電施設　毎ターン {points} pt　最大{capacity}ターン分を蓄電"
                 )
             case Facility(points=points):
-                caption = f"Facility  ·  {points} pt/turn"
+                caption = f"通常施設　毎ターン {points} pt"
             case _:
                 return
 
@@ -392,7 +393,7 @@ class BoardRenderer:
             cy,
             max(_FACILITY_FONT_MIN, self.cell_size * _FACILITY_FONT_RATIO),
             TEXT_COLOR if light.intensity else MUTED_TEXT_COLOR,
-            mono=True,
+            font_name=MONO,
             bold=True,
             anchor_x="center",
         )
@@ -434,7 +435,7 @@ class BoardRenderer:
             cy - self.cell_size * _EMERGENCY_BONUS_Y_RATIO,
             size,
             EMERGENCY_COLOR,
-            mono=True,
+            font_name=MONO,
             bold=True,
             anchor_x="right",
         )
@@ -488,7 +489,7 @@ class BoardRenderer:
             by,
             size,
             EMERGENCY_BADGE_TEXT_COLOR,
-            mono=True,
+            font_name=MONO,
             bold=True,
             anchor_x="center",
         )

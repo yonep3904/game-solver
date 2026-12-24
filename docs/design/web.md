@@ -78,7 +78,7 @@ flowchart TD
 
 1. jsDelivr の CDN から Pyodide 0.29.4 を動的に読み込む。
 2. Pyodide の `micropip` と `pillow` を読み込み、`micropip` で Arcade 4.0.0.dev8 と依存パッケージをインストールする。
-3. サイトの配信ベースパスを基準に `game.zip` と `start.py` を取得する。
+3. サイトの配信ベースパスを基準に `game.zip`、`start.py`、`fonts/DotGothic16-Regular.ttf` を `game/` から取得し、FontFace の読み込み完了後に document.fonts に登録する。
 4. アーカイブを Pyodide のファイルシステムに展開する。
 5. `start.py` を実行し、Arcade のタイトル画面を起動する。
 6. ゲームで使用する Tab、Space、矢印キー、Home、End などによるページスクロールやフォーカス移動を防ぐ。

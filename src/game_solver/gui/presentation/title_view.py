@@ -36,8 +36,7 @@ _START_BUTTON_AREA: Final = arcade.LBWH(74, 181, 333, 52)
 _SEED_FIELD: Final = arcade.LBWH(74, 253, 333, 46)
 
 # タイトル、説明、入力欄に添えるラベルの座標と文字サイズ
-_TITLE_FIRST_LINE: Final = (70, 548, 83)
-_TITLE_SECOND_LINE: Final = (70, 450, 72)
+_TITLE_LABEL: Final = (70, 510, 120)
 _DESCRIPTION_LABEL: Final = (74, 374, 17)
 _SEED_HEADING: Final = (75, 317, 12)
 _SEED_LABEL: Final = (88, 276, 14)
@@ -122,7 +121,7 @@ class TitleView(arcade.View):
         add_button(
             self.ui,
             _START_BUTTON_AREA,
-            "Begin shift",
+            "ゲーム開始",
             self._start,
             primary=True,
         )
@@ -149,7 +148,7 @@ class TitleView(arcade.View):
             )
             problem = BoardSettings(seed).create_problem()
         except ValueError:
-            self.error = "Enter an integer seed or leave the field empty."
+            self.error = "シード値は整数で入力するか、空欄にしてください。"
             return
 
         # タイトルへ戻る際も、実際に使った seed を入力欄に残す
@@ -204,29 +203,28 @@ class TitleView(arcade.View):
         backdrop()
 
         draw = self.labels.draw
-        draw("title_a", "GRID", *_TITLE_FIRST_LINE, bold=True)
-        draw("title_b", "RESTORE", *_TITLE_SECOND_LINE, ACCENT_COLOR, bold=True)
+        draw("title", "廻路", *_TITLE_LABEL, ACCENT_COLOR, bold=True)
         draw(
             "purpose",
-            "Rotate the wires. Bring the city back online.",
+            "配線を回して、発電所と施設をつなごう。",
             *_DESCRIPTION_LABEL,
             MUTED_TEXT_COLOR,
         )
 
         # 入力欄の枠、現在の入力値、入力エラーを描く
-        draw("seed_label", "BOARD SEED", *_SEED_HEADING, MUTED_TEXT_COLOR, mono=True)
+        draw("seed_label", "盤面のシード値", *_SEED_HEADING, MUTED_TEXT_COLOR)
 
         field = _SEED_FIELD
         arcade.draw_rect_filled(field, PANEL_COLOR)
         arcade.draw_rect_outline(field, BORDER_COLOR)
-        draw("seed", self.seed or "Random if empty", *_SEED_LABEL, mono=True)
+        draw("seed", self.seed or "空欄ならランダム", *_SEED_LABEL)
 
         if self.error:
             draw("error", self.error, *_ERROR_LABEL, WARNING_COLOR)
 
         self._draw_circuit()
         draw_shortcut(
-            self.labels, "start", "Begin shift", "Enter", *_START_SHORTCUT_POSITION
+            self.labels, "start", "ゲーム開始", "Enter", *_START_SHORTCUT_POSITION
         )
         self.ui.draw()
 

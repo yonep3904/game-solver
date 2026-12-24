@@ -1,5 +1,7 @@
 """手動プレイとソルバ再生の起動入口。"""
 
+import sys
+
 import arcade
 from pyglet.enums import TextureFilter
 from pyglet.font.base import Font
@@ -8,7 +10,7 @@ from game_solver.core import MatchResult
 from game_solver.game import Action, Problem
 
 from ..logic import SolverReplay
-from .interface import HEIGHT, WIDTH, WINDOW_SCALE
+from .interface import FONT_PATH, HEIGHT, WIDTH, WINDOW_SCALE
 from .play_views import SolverReplayView
 from .title_view import TitleView
 
@@ -16,13 +18,16 @@ from .title_view import TitleView
 def _create_window() -> arcade.Window:
     """共通の設定でウィンドウを作る。"""
 
+    if sys.platform != "emscripten" and FONT_PATH.is_file():
+        arcade.load_font(FONT_PATH)
+
     # 文字のテクスチャを線形補間し、斜線や曲線を滑らかに表示する。
     Font.filters = TextureFilter.LINEAR
 
     return arcade.Window(
         round(WIDTH * WINDOW_SCALE),
         round(HEIGHT * WINDOW_SCALE),
-        "Grid Restore / Arcade",
+        "廻路",
         antialiasing=True,
     )
 

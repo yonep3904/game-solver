@@ -38,7 +38,7 @@ class ManualGameView(GameView[ManualPlay]):
         super().__init__(
             play,
             seed,
-            retry_label="Play again",
+            retry_label="もう一度遊ぶ",
             return_to_title=return_to_title,
         )
 
@@ -47,20 +47,20 @@ class ManualGameView(GameView[ManualPlay]):
         self.confirm = add_button(
             self.ui,
             CONFIRM_AREA,
-            "Confirm rotation",
+            "回転を確定",
             self._confirm,
             primary=True,
         )
         self.wait = add_button(
             self.ui,
             WAIT_AREA,
-            "Hold position",
+            "待機",
             self._wait,
         )
         self.reset = add_button(
             self.ui,
             RESET_AREA,
-            "Clear preview",
+            "回転を取り消す",
             self._reset,
         )
         self._sync_mode_buttons()
@@ -157,7 +157,7 @@ class SolverReplayView(GameView[SolverReplay]):
         super().__init__(
             play,
             seed,
-            retry_label="Replay",
+            retry_label="もう一度再生",
         )
 
     def _draw_mode_sidebar(self) -> None:
