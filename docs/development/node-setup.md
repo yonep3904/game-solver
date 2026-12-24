@@ -2,9 +2,9 @@
 
 ゲーム側の Python 型チェック（Pyright）、ブラウザ版（`web/`）、紹介動画（`video/`）の開発には Node.js を使用する。学校の st 端末（Ubuntu）など、Node.js が未導入の環境では、ホームディレクトリ内にインストールできる [fnm](https://github.com/Schniz/fnm)（Fast Node Manager）を推奨する。
 
-使用する開発用の Node.js はリポジトリルートの [`.node-version`](../../.node-version) で管理する。現在は Node.js 24（LTS）のメジャーバージョンを指定し、24系の更新を取り込めるようにする。Web・動画の `package.json` の対応バージョン範囲と互換性があり、GitHub Actions もこのファイルを参照する。
+使用する開発用の Node.js はリポジトリルートの [`.node-version`](../../.node-version) で管理する。現在は Node.js 26（LTS）のメジャーバージョンを指定し、26系の更新を取り込めるようにする。Web・動画の `package.json` の対応バージョン範囲と互換性があり、GitHub Actions もこのファイルを参照する。
 
-既に Node.js 24 を利用できる場合は、インストール作業を省略できる。nvm、mise などのバージョン管理ツールや直接インストールした Node.js も利用できる。
+既に Node.js 26 を利用できる場合は、インストール作業を省略できる。nvm、mise などのバージョン管理ツールや直接インストールした Node.js も利用できる。
 
 ## 1. fnm のインストール
 
@@ -27,7 +27,7 @@ node --version
 npm --version
 ```
 
-`node --version` が `v24.` で始まることを確認する。プロジェクトで指定するバージョンが変更された場合は、リポジトリルートで再度 `fnm install` と `fnm use` を実行する。
+`node --version` が `v26.` で始まることを確認する。プロジェクトで指定するバージョンが変更された場合は、リポジトリルートで再度 `fnm install` と `fnm use` を実行する。
 
 ## 3. Python の型チェック
 
